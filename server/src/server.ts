@@ -46,7 +46,11 @@ const server = serve({ fetch: app.fetch, port: config.port, hostname: "0.0.0.0" 
   log("server.start", { port: info.port, origin: config.publicOrigin, rp_id: config.rpId });
 });
 
+// WebSocket upgrades for /api/remote/ws go to the relay (docs/remote-control.md → Relay path).
+server.on("upgrade", app.relay.upgrade);
+
 const stop = () => {
+  app.relay.close();
   server.close(() => {
     store.close();
     process.exit(0);

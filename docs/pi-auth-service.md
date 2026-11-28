@@ -79,7 +79,8 @@ Made by Marcus on 2026-11-28:
   `/data` volume, HEALTHCHECK on `/api/health`) and `server/compose.yaml`.
 - **Stack:** Hono on `@hono/node-server`, SQLite through `node:sqlite`,
   `@simplewebauthn/server` (and `@simplewebauthn/browser`, bundled as a static file for the
-  pages), `bcryptjs`. No other runtime dependencies.
+  pages), `bcryptjs`, and `ws` for the remote control relay (`/api/remote/ws`,
+  `docs/remote-control.md`). No other runtime dependencies.
 - **Env:** `HTV_SECRET`, `HTV_BASE_URL` (default `https://tv.zuxi.me`), `PUBLIC_ORIGIN`
   (default `https://key.zuxi.me`), `RP_ID` (default `key.zuxi.me`), `KEY_DB` (default
   `/data/key.db`), `PORT` (default `8790`), `TRUST_PROXY` (CIDR of the reverse proxy; only
@@ -97,7 +98,8 @@ Made by Marcus on 2026-11-28:
   `key-data:/data`, env from the shared `.env`, no published port. The reverse proxy reaches
   it at `http://key:8790` on the Docker network. A sample is in `server/compose.yaml`, to
   merge into the existing stack.
-- **Reverse proxy:** `key.zuxi.me` goes to `http://key:8790` (all paths). During migration,
+- **Reverse proxy:** `key.zuxi.me` goes to `http://key:8790` (all paths), passing WebSocket
+  upgrades on `/api/remote/ws` (see `server/README.md` → Deploy). During migration,
   `tv.zuxi.me/auth/*` goes to `http://key:8790/auth/*` (reverse proxy, not a redirect).
 
 ## Account store and admin CLI
