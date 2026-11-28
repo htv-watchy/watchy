@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:url_launcher/url_launcher.dart';
 import 'dart:convert';
 import 'ui.dart';
 
@@ -8,9 +10,20 @@ import 'ui.dart';
 /// macOS swaps in the app from the new DMG, Linux replaces the AppImage, and the
 /// .deb/.rpm/pacman packages (their /usr/bin/watchy wrapper sets WATCHY_PACKAGE)
 /// reinstall through the system package tool behind pkexec.
-/// Desktop only: iOS and Android (and any other OS) never check or install.
+/// Phones can't install silently: Android downloads the signed APK and opens the system
+/// installer (MainActivity's `tech.fenna.watchy/update` channel); iOS (Ad Hoc) opens the
+/// itms-services link to the install page's manifest. Both are off in store builds.
 const appVersion = String.fromEnvironment('APP_VERSION', defaultValue: '0.0.0');
 const _repo = String.fromEnvironment('UPDATE_REPO', defaultValue: 'htv-watchy/watchy-app');
+
+/// `--dart-define=STORE_BUILD=true` for builds meant for a store (the Play AAB): no phone self-update.
+const storeBuild = bool.fromEnvironment('STORE_BUILD');
+
+/// The manifest that the GitHub Pages install page serves for the latest signed IPA (app.yml `install-page`).
+const iosManifestUrl = String.fromEnvironment('UPDATE_IOS_MANIFEST', defaultValue: 'https://htv-watchy.github.io/watchy-app/manifest.plist');
+
+/// The over-the-air install link iOS opens for [manifest].
+Uri iosInstallUri([String manifest = iosManifestUrl]) => Uri.parse('itms-services://?action=download-manifest&url=${Uri.encodeComponent(manifest)}');
 
 class Update {
   final String version, url, name;
@@ -28,7 +41,12 @@ bool isNewer(String latest, String current) {
 }
 
 /// Whether [os] (default: this device) can self-update at all. Linux also needs `$APPIMAGE` or `$WATCHY_PACKAGE` (see [updateAssetMatcher]).
+/// Desktop only: this gates dart:io Process and exit. Phones use [phoneUpdaterSupported].
 bool updaterSupported([String? os]) => const {'macos', 'windows', 'linux'}.contains(os ?? Platform.operatingSystem);
+
+/// Whether [os] is a sideloaded phone build (Android APK, iOS Ad Hoc) that checks for updates.
+/// [store] builds never do.
+bool phoneUpdaterSupported([String? os, bool store = storeBuild]) => !store && const {'android', 'ios'}.contains(os ?? Platform.operatingSystem);
 
 /// Release-asset suffix per Linux package format (a release contract with app.yml).
 const _packageAssets = {'deb': '-linux-amd64.deb', 'rpm': '-linux-x86_64.rpm', 'pacman': '-linux-x86_64.pkg.tar.zst'};
@@ -36,7 +54,8 @@ const _packageAssets = {'deb': '-linux-amd64.deb', 'rpm': '-linux-x86_64.rpm', '
 /// The release-asset test for an install on [os], or null when that install can't self-update.
 /// [appImage] is $APPIMAGE, [package] is $WATCHY_PACKAGE (deb, rpm or pacman). On Linux a known
 /// package wins over appImage; an unknown package value falls back to the AppImage rule.
-bool Function(String name)? updateAssetMatcher(String os, {String? appImage, String? package}) {
+bool Function(String name)? updateAssetMatcher(String os, {String? appImage, String? package, bool store = storeBuild}) {
+  if (phoneUpdaterSupported(os, store)) return os == 'android' ? (n) => n.endsWith('-android.apk') : (n) => n.endsWith('-ios.ipa');
   if (!updaterSupported(os)) return null;
   if (os == 'windows') return (n) => n.endsWith('-setup.exe');
   if (os == 'macos') return (n) => n.endsWith('.dmg');
@@ -54,9 +73,25 @@ List<String>? packageInstallCommand(String? package, String path) => switch (pac
       _ => null,
     };
 
+/// The update in a GitHub `releases/latest` body [release] for an install at [current] that
+/// takes the assets [wanted] picks, or null. On iOS ([os]) the update's url is the
+/// itms-services link, since iOS installs from the manifest, never from the IPA url.
+Update? pickUpdate(Map<String, dynamic> release, String current, bool Function(String name) wanted, {String os = '', String manifest = iosManifestUrl}) {
+  final tag = release['tag_name'] as String? ?? '';
+  if (!isNewer(tag, current)) return null;
+  for (final a in (release['assets'] as List? ?? const [])) {
+    final name = a['name'] as String? ?? '';
+    if (!wanted(name)) continue;
+    final url = os == 'ios' ? iosInstallUri(manifest).toString() : a['browser_download_url'] as String? ?? '';
+    if (url.isEmpty) continue;
+    return Update(tag.replaceFirst(RegExp(r'^[vV]'), ''), url, name);
+  }
+  return null;
+}
+
 class Updater {
   /// Which release asset this install can update itself from, or null.
-  static bool Function(String name)? get _wanted => updaterSupported()
+  static bool Function(String name)? get _wanted => updaterSupported() || phoneUpdaterSupported()
       ? updateAssetMatcher(Platform.operatingSystem, appImage: Platform.environment['APPIMAGE'], package: Platform.environment['WATCHY_PACKAGE'])
       : null;
 
@@ -66,20 +101,45 @@ class Updater {
     try {
       final r = await http.get(Uri.parse('https://api.github.com/repos/$_repo/releases/latest'), headers: {'Accept': 'application/vnd.github+json'}).timeout(const Duration(seconds: 20));
       if (r.statusCode != 200) return null;
-      final j = jsonDecode(r.body) as Map<String, dynamic>;
-      final tag = j['tag_name'] as String? ?? '';
-      if (!isNewer(tag, appVersion)) return null;
-      for (final a in (j['assets'] as List? ?? const [])) {
-        final name = a['name'] as String? ?? '';
-        if (wanted(name)) return Update(tag.replaceFirst(RegExp(r'^[vV]'), ''), a['browser_download_url'] as String, name);
-      }
+      return pickUpdate(jsonDecode(r.body) as Map<String, dynamic>, appVersion, wanted, os: Platform.operatingSystem);
     } catch (_) {}
     return null;
   }
 }
 
-Future<void> installUpdate(BuildContext context, Update u) async {
-  if (!updaterSupported()) return; // mobile: never reaches dart:io Process or exit
+/// The phone's launch prompt: true when the user taps Update.
+Future<bool> askToUpdate(BuildContext context, Update u) async {
+  final c = context.c;
+  final yes = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: c.surface,
+      title: Text('Update available', style: ctx.type.title3),
+      content: Text('Watchy ${u.version} is ready to install. You are on $appVersion.', style: ctx.type.body),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Later')),
+        FilledButton(
+          onPressed: () => Navigator.of(ctx).pop(true),
+          style: FilledButton.styleFrom(backgroundColor: c.accent, foregroundColor: c.onAccent),
+          child: const Text('Update'),
+        ),
+      ],
+    ),
+  );
+  return yes ?? false;
+}
+
+/// Android's half of the phone updater (MainActivity.kt).
+const updateChannel = MethodChannel('tech.fenna.watchy/update');
+
+/// Result of [installUpdate] on Android when "Install unknown apps" is off: the system setting
+/// is open, and the caller retries when the app resumes.
+const needsInstallPermission = 'needs_permission';
+
+/// Installs [u]. Returns [needsInstallPermission] when Android has to be allowed to install apps first.
+Future<String?> installUpdate(BuildContext context, Update u) async {
+  if (phoneUpdaterSupported()) return _installPhone(context, u);
+  if (!updaterSupported()) return null; // never reaches dart:io Process or exit elsewhere
   final status = ValueNotifier<String>('Downloading Watchy ${u.version}…');
   showDialog<void>(
     context: context,
@@ -107,6 +167,72 @@ Future<void> installUpdate(BuildContext context, Update u) async {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Update failed: $e")));
     }
   }
+  return null;
+}
+
+Future<String?> _installPhone(BuildContext context, Update u) async {
+  void fail(Object e) {
+    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Update failed: $e')));
+  }
+
+  if (Platform.isIOS) {
+    // iOS asks "Install Watchy?", then replaces the app (Ad Hoc: registered devices only).
+    try {
+      if (!await launchUrl(Uri.parse(u.url), mode: LaunchMode.externalApplication)) fail('could not open the install link');
+    } catch (e) {
+      fail(e);
+    }
+    return null;
+  }
+  // Android: the system installer needs "Install unknown apps" for Watchy, once.
+  try {
+    if (await updateChannel.invokeMethod<bool>('canInstall') == false) {
+      await updateChannel.invokeMethod<void>('openInstallSettings');
+      return needsInstallPermission;
+    }
+  } catch (e) {
+    fail(e);
+    return null;
+  }
+  if (!context.mounted) return null;
+  final progress = ValueNotifier<double?>(null);
+  showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: ctx.c.surface,
+      content: ValueListenableBuilder(
+        valueListenable: progress,
+        builder: (_, p, __) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Downloading Watchy ${u.version}…', style: ctx.type.body),
+          const SizedBox(height: 16),
+          LinearProgressIndicator(value: p, color: ctx.c.accent),
+        ]),
+      ),
+    ),
+  );
+  try {
+    final dir = Directory('${await updateChannel.invokeMethod<String>('updateDir')}');
+    await dir.create(recursive: true);
+    final file = File('${dir.path}/${u.name}');
+    final res = await http.Client().send(http.Request('GET', Uri.parse(u.url)));
+    if (res.statusCode != 200) throw 'HTTP ${res.statusCode}';
+    final total = res.contentLength ?? 0;
+    var got = 0;
+    final sink = file.openWrite();
+    await for (final chunk in res.stream) {
+      sink.add(chunk);
+      got += chunk.length;
+      if (total > 0) progress.value = got / total;
+    }
+    await sink.close();
+    if (context.mounted) Navigator.of(context).pop();
+    await updateChannel.invokeMethod<void>('installApk', {'path': file.path}); // the system installer takes over
+  } catch (e) {
+    if (context.mounted) Navigator.of(context).pop();
+    fail(e);
+  }
+  return null;
 }
 
 Future<void> _apply(File f) async {

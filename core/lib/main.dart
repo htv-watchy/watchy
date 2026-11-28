@@ -146,6 +146,8 @@ class _ShellState extends State<Shell> {
   String? _error;
   Timer? _refresh, _tick, _updates;
   Update? _update;
+  bool _prompted = false, _resumeInstall = false;
+  AppLifecycleListener? _life;
 
   @override
   void initState() {
@@ -158,6 +160,8 @@ class _ShellState extends State<Shell> {
     _updates = Timer.periodic(const Duration(hours: 6), (_) => _checkUpdate());
     _refresh = Timer.periodic(const Duration(minutes: 2), (_) => _load());
     _tick = Timer.periodic(const Duration(seconds: 30), (_) => setState(() {}));
+    // Phones: back from "Install unknown apps" (Android) picks the install up again.
+    if (phoneUpdaterSupported()) _life = AppLifecycleListener(onResume: () { if (_resumeInstall && _update != null) _install(_update!); });
   }
 
   @override
@@ -165,10 +169,25 @@ class _ShellState extends State<Shell> {
     _refresh?.cancel();
     _tick?.cancel();
     _updates?.cancel();
+    _life?.dispose();
     super.dispose();
   }
 
-  void _checkUpdate() => Updater.check().then((u) { if (mounted && u != null) setState(() => _update = u); });
+  void _checkUpdate() => Updater.check().then((u) async {
+        if (!mounted || u == null) return;
+        setState(() => _update = u);
+        // Phones ask once per launch; the header's update button stays for later.
+        if (phoneUpdaterSupported() && !_prompted) {
+          _prompted = true;
+          if (await askToUpdate(context, u) && mounted) _install(u);
+        }
+      });
+
+  Future<void> _install(Update u) async {
+    _resumeInstall = false;
+    final r = await installUpdate(context, u);
+    _resumeInstall = r == needsInstallPermission;
+  }
 
   Future<void> _load() async {
     try {
@@ -232,7 +251,7 @@ class _ShellState extends State<Shell> {
               Padding(
                 padding: const EdgeInsets.only(right: 16),
                 child: FilledButton.icon(
-                  onPressed: () => installUpdate(context, _update!),
+                  onPressed: () => _install(_update!),
                   style: FilledButton.styleFrom(backgroundColor: c.accent, foregroundColor: c.onAccent),
                   icon: const Icon(Ph.update, size: 20),
                   label: Text('Update to ${_update!.version}'),
@@ -285,10 +304,10 @@ class _ShellState extends State<Shell> {
                 const Spacer(),
                 if (_error != null && !settings) Flexible(child: Text(_error!, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.type.bodyS.copyWith(color: c.error))),
                 // Desktop windows narrower than 1100 get this layout too: a mouse can't pull to refresh,
-                // so they keep the Refresh button. iOS and Android never have an update.
+                // so they keep the Refresh button. Sideloaded iOS and Android builds show the update button too.
                 if (updaterSupported() && !settings) IconButton(tooltip: 'Refresh', onPressed: _load, icon: Icon(Ph.retry, color: c.dim, size: 24)),
                 if (_update != null)
-                  IconButton(tooltip: 'Update to ${_update!.version}', onPressed: () => installUpdate(context, _update!), icon: Icon(Ph.update, color: c.accent, size: 24)),
+                  IconButton(tooltip: 'Update to ${_update!.version}', onPressed: () => _install(_update!), icon: Icon(Ph.update, color: c.accent, size: 24)),
               ]),
             ),
           Expanded(child: body),

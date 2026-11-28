@@ -1,4 +1,6 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:watchy_mac/ui.dart';
 import 'package:watchy_mac/updater.dart';
 
 void main() {
@@ -52,10 +54,18 @@ void _assetTests() {
   test('installs that cannot self-update get no matcher', () {
     expect(updateAssetMatcher('linux'), isNull); // tar.gz / dev build
     expect(updateAssetMatcher('linux', package: 'flatpak'), isNull);
-    for (final os in ['ios', 'android', 'fuchsia']) {
-      expect(updateAssetMatcher(os, appImage: '/a', package: 'deb'), isNull, reason: os);
+    expect(updateAssetMatcher('fuchsia', appImage: '/a', package: 'deb'), isNull);
+    for (final os in ['ios', 'android']) {
+      expect(updateAssetMatcher(os, appImage: '/a', package: 'deb', store: true), isNull, reason: '$os store build');
     }
   });
+
+  test('sideloaded phones pick their own release asset', () {
+    expect(_picks(updateAssetMatcher('android', appImage: '/a', package: 'deb', store: false)), ['Watchy-2.1.0-android.apk']);
+    expect(_picks(updateAssetMatcher('ios', store: false)), ['Watchy-2.1.0-ios.ipa']);
+  });
+
+  _phoneTests();
 
   test('package installs use the native tool behind pkexec', () {
     const f = '/tmp/watchy-update1/Watchy-2.1.0-linux-amd64.deb';
@@ -64,5 +74,73 @@ void _assetTests() {
     expect(packageInstallCommand('pacman', f), ['pkexec', '/usr/bin/pacman', '-U', '--noconfirm', f]);
     expect(packageInstallCommand(null, f), isNull);
     expect(packageInstallCommand('snap', f), isNull);
+  });
+}
+
+Map<String, dynamic> _latest(String tag) => {
+      'tag_name': tag,
+      'assets': [for (final n in _release) {'name': n, 'browser_download_url': 'https://github.com/htv-watchy/watchy-app/releases/download/$tag/$n'}],
+    };
+
+void _phoneTests() {
+  test('phone updates: on for sideloaded iOS and Android, off for store builds and desktop', () {
+    expect(phoneUpdaterSupported('android', false), isTrue);
+    expect(phoneUpdaterSupported('ios', false), isTrue);
+    expect(phoneUpdaterSupported('android', true), isFalse);
+    expect(phoneUpdaterSupported('ios', true), isFalse);
+    for (final os in ['macos', 'windows', 'linux', 'fuchsia']) {
+      expect(phoneUpdaterSupported(os, false), isFalse, reason: os);
+    }
+  });
+
+  test('Android update downloads the APK release asset', () {
+    final u = pickUpdate(_latest('v2.1.0'), '2.0.3', updateAssetMatcher('android', store: false)!, os: 'android')!;
+    expect(u.version, '2.1.0');
+    expect(u.name, 'Watchy-2.1.0-android.apk');
+    expect(u.url, 'https://github.com/htv-watchy/watchy-app/releases/download/v2.1.0/Watchy-2.1.0-android.apk');
+  });
+
+  test('iOS update opens the itms-services link to the install page manifest', () {
+    final u = pickUpdate(_latest('v2.1.0'), '2.0.3', updateAssetMatcher('ios', store: false)!, os: 'ios')!;
+    expect(u.version, '2.1.0');
+    final uri = Uri.parse(u.url);
+    expect(uri.scheme, 'itms-services');
+    expect(uri.queryParameters['action'], 'download-manifest');
+    expect(uri.queryParameters['url'], 'https://htv-watchy.github.io/watchy-app/manifest.plist');
+  });
+
+  test('no update when the release is not newer or has no asset for the phone', () {
+    final apk = updateAssetMatcher('android', store: false)!;
+    expect(pickUpdate(_latest('v2.1.0'), '2.1.0', apk, os: 'android'), isNull);
+    expect(pickUpdate(_latest('v2.0.9'), '2.1.0', apk, os: 'android'), isNull);
+    final desktopOnly = {'tag_name': 'v2.2.0', 'assets': [{'name': 'Watchy-2.2.0-macos.dmg', 'browser_download_url': 'https://x/y.dmg'}]};
+    expect(pickUpdate(desktopOnly, '2.1.0', apk, os: 'android'), isNull);
+    expect(pickUpdate(desktopOnly, '2.1.0', updateAssetMatcher('ios', store: false)!, os: 'ios'), isNull);
+  });
+
+  test('the install link encodes the manifest url', () {
+    final uri = iosInstallUri('https://example.com/a b/manifest.plist?x=1&y=2');
+    expect(uri.toString(), startsWith('itms-services://?action=download-manifest&url=https%3A%2F%2Fexample.com'));
+    expect(uri.queryParameters['url'], 'https://example.com/a b/manifest.plist?x=1&y=2');
+  });
+
+  testWidgets('the launch prompt names the version and returns the choice', (tester) async {
+    late BuildContext ctx;
+    await tester.pumpWidget(MaterialApp(theme: watchyTheme(), home: Builder(builder: (c) { ctx = c; return const SizedBox(); })));
+    const u = Update('2.1.0', 'https://x/a.apk', 'Watchy-2.1.0-android.apk');
+
+    var answer = askToUpdate(ctx, u);
+    await tester.pumpAndSettle();
+    expect(find.text('Update available'), findsOneWidget);
+    expect(find.textContaining('Watchy 2.1.0 is ready to install'), findsOneWidget);
+    await tester.tap(find.text('Update'));
+    await tester.pumpAndSettle();
+    expect(await answer, isTrue);
+
+    answer = askToUpdate(ctx, u);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Later'));
+    await tester.pumpAndSettle();
+    expect(await answer, isFalse);
   });
 }
