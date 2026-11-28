@@ -10,6 +10,7 @@ import 'settings.dart' show accountUrl;
 /// the app and window items.
 
 bool get _mac => defaultTargetPlatform == TargetPlatform.macOS;
+bool get _linux => defaultTargetPlatform == TargetPlatform.linux;
 
 /// "⌘R" on macOS, "Ctrl+R" elsewhere: for tooltips.
 String shortcutLabel(String key) => _mac ? '⌘$key' : 'Ctrl+$key';
@@ -127,7 +128,8 @@ class DesktopMenuBar extends StatelessWidget {
   }
 }
 
-/// macOS window chrome (`watchy/window` channel in `macos/Runner/MainFlutterWindow.swift`): the title bar
+/// macOS and Linux window chrome (`watchy/window` channel in `macos/Runner/MainFlutterWindow.swift` and
+/// `linux/runner/my_application.cc`, where it paints the GTK header bar): the title bar
 /// takes the app background so the traffic lights sit on the page, and the player can go full screen.
 /// No-ops on other platforms and in tests.
 class WindowChrome {
@@ -135,7 +137,7 @@ class WindowChrome {
   static Color? _app;
 
   static Future<void> _call(String method, [Object? args]) async {
-    if (kIsWeb || !_mac) return;
+    if (kIsWeb || !(_mac || _linux)) return;
     try {
       await _ch.invokeMethod<void>(method, args);
     } on MissingPluginException {

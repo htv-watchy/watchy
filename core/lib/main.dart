@@ -13,7 +13,6 @@ import 'desktop_menu.dart';
 import 'auth.dart' show isLinkUrl, linkCode;
 import 'guide.dart';
 import 'home.dart';
-import 'linux_window.dart';
 import 'models.dart';
 import 'nav.dart';
 import 'player.dart';
@@ -128,12 +127,9 @@ class _WatchyAppState extends State<WatchyApp> {
           // copyWith(extensions:) replaces them all, so keep the palette next to the width-based type roles.
           builder: (context, child) {
             final colors = WatchyColors.of(context);
-            // macOS: the title bar takes the page background, so the traffic lights sit on the app.
+            // macOS and Linux: the title bar takes the page background, so the window buttons sit on the app.
             WindowChrome.appTitleBar(colors.bg, dark: Theme.of(context).brightness == Brightness.dark);
-            return LinuxTitleBar(
-              brightness: Theme.of(context).brightness,
-              child: DesktopMenuBar(child: Theme(data: Theme.of(context).copyWith(extensions: [WatchyType.forWidth(MediaQuery.sizeOf(context).width), colors]), child: child!)),
-            );
+            return DesktopMenuBar(child: Theme(data: Theme.of(context).copyWith(extensions: [WatchyType.forWidth(MediaQuery.sizeOf(context).width), colors]), child: child!));
           },
           home: _ready
               ? Shell(api: widget.api, onSignOut: _signOut)
