@@ -13,8 +13,9 @@ information all the Watchy apps share. The apps themselves are in their own repo
 ## In this repo
 - [APPS.md](APPS.md): how to install and use the apps. The release notes in watchy-tv and
   watchy-app link here.
-- [docs/pi-auth-service.md](docs/pi-auth-service.md): the `/auth/key` sign-in service on
-  `https://tv.zuxi.me` that every app signs in through.
+- [docs/pi-auth-service.md](docs/pi-auth-service.md): the shared sign-in contract (v2) on
+  `https://watchy.zuxi.me` that every app signs in through: passkeys first, username and
+  password as the fallback, device tokens, TV sign-in by QR code, and the v1 `/auth/key` shim.
 
 ## Shared artwork
 Team logos, provider logos and matchup art live in `public/` in watchy-web, watchy-tv and

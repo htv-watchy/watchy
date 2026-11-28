@@ -11,7 +11,7 @@
 
 ## Docs
 - `APPS.md`: end-user guide; plain words, every step says what to press.
-- `docs/pi-auth-service.md`: the `/auth/key` contract; a change here is a breaking change for every app, so it needs the user and follow-ups in all app repos.
+- `docs/pi-auth-service.md`: the shared sign-in contract (v2, on `watchy.zuxi.me`); a change here is a breaking change for every app, so it needs the user and follow-ups in all app repos.
 
 ## Commands
 - Validate tokens: `python3 -c "import json; json.load(open('tokens/watchy.tokens.json'))"`
