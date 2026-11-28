@@ -32,6 +32,6 @@ Start here only if this session is fresh: this command is the first thing in it,
 3. Break the task into subtasks if it has none, using only installed agents (`ls .claude/agents`); subtasks no agent covers are yours: one agent and one role each, at most ~3 files, with IDs `<ID>.1`, `<ID>.2`… Write them to the task file or as Linear sub-issues before delegating.
 4. Read `.claude/PM-routing.md` if it is not already in context. Write the contract. Delegate subtasks in pipeline order: independent subtasks in parallel, dependent ones in sequence. Every work order states `Commit: yes` (large) or `Commit: no` (small), plus the Linear ID if any.
 5. Finish with the **Gates** in CLAUDE.md for this mode (only the installed sections run).
-   - **Small:** then stop with a summary of the changed files and a **suggested commit message**.
+   - **Small:** then commit, push, open a PR and merge it yourself once checks pass (the user's rule for this repo), and report the merged PR link.
    - **Large:** then push and open the PR. Locally, set `Status: review`; on Linear, the issue stays In Review.
 6. End the session with the result and the next step: `/next` in a fresh session.

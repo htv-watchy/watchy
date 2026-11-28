@@ -21,7 +21,7 @@
 - Never rename a token without the user: every app maps from the names.
 
 ## Git
-- Commits: user   (agents = subagents commit their own files, no push · user = nobody but the user commits)
+- Commits: pm   (the main agent commits, pushes, opens the PR and merges it itself once checks pass; subagents never commit)
 - Format: Conventional Commits `<type>(<scope>): <summary>`; subagent trailer `Co-Authored-By: Claude <agent-name> <noreply@anthropic.com>`
 - Branches: `<type>/<task-id>-<slug>`, created by the main agent only
 - Scopes: `tokens`, `design`, `docs`, `apps-guide`, `auth`
