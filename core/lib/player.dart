@@ -6,13 +6,16 @@ import 'package:http/http.dart' as http;
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'api.dart';
+import 'desktop.dart';
+import 'desktop_menu.dart';
 import 'models.dart';
 import 'player_controls.dart';
 import 'streams.dart';
 import 'icons.dart';
 import 'ui.dart';
 
-/// Full-window live player. Desktop: Up/Down switch streams, Space pauses, Esc goes back.
+/// Full-window live player. Desktop (Figma 14:767): Up/Down switch streams, Space pauses, F full screen
+/// (macOS), Esc goes back.
 /// Phone and tablet: landscape, tap shows or hides the controls ([PhonePlayerControls]).
 class PlayerScreen extends StatefulWidget {
   final Api api;
@@ -74,6 +77,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   void initState() {
     super.initState();
+    if (!_touch) WindowChrome.playerTitleBar();
     _subs.addAll([
       _player.stream.buffering.listen((v) { if (mounted) setState(() => _buffering = v); }),
       _player.stream.playing.listen((v) { if (mounted) setState(() => _playing = v); }),
@@ -203,6 +207,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   @override
   void dispose() {
+    if (!_touch) WindowChrome.restoreTitleBar();
     if (_touch) {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
       if (_locked) SystemChrome.setPreferredOrientations([]);
@@ -291,6 +296,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     else if (k == LogicalKeyboardKey.arrowDown || k == LogicalKeyboardKey.pageDown) { _step(1); }
     else if (k == LogicalKeyboardKey.space) { _togglePause(); }
     else if (k == LogicalKeyboardKey.enter) { _error != null ? _tune() : _showOsd(); }
+    else if (k == LogicalKeyboardKey.keyF && !_touch) { WindowChrome.toggleFullScreen(); }
     else { return KeyEventResult.ignored; }
     return KeyEventResult.handled;
   }
@@ -371,39 +377,32 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 opacity: _osd || _error != null ? 1 : 0,
                 duration: const Duration(milliseconds: 250),
                 child: Stack(children: [
-                  const Positioned.fill(child: IgnorePointer(child: DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment(0, -.3), colors: [Color(0xCC000000), Color(0x00000000)]))))),
+                  // Scrims: gray/950 at 85% fading out over the top 240 px and the bottom 180 px.
+                  const Positioned(left: 0, right: 0, top: 0, height: 240, child: IgnorePointer(child: DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xD90A0F16), Color(0x000A0F16)]))))),
+                  const Positioned(left: 0, right: 0, bottom: 0, height: 180, child: IgnorePointer(child: DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x000A0F16), Color(0xD90A0F16)]))))),
                   Positioned(
                     left: 28, top: 24, right: 28,
                     child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      IconButton(tooltip: 'Back (Esc)', onPressed: () => Navigator.of(context).pop(), icon: Icon(Ph.back, color: d.text, size: 20)),
+                      DesktopIconButton(icon: Ph.back, tooltip: 'Back (Esc)', color: d.text, onTap: () => Navigator.of(context).pop()),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           const LiveBadge(true),
                           const SizedBox(height: 8),
-                          Text(_ch.game, style: context.type.title3),
+                          Text(_ch.game, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.type.title3.copyWith(color: d.text)),
                           const SizedBox(height: 4),
                           Text(_errorText ?? '${_ch.provider}${widget.queue.length > 1 ? '  ·  ${_i + 1}/${widget.queue.length}  ·  ↑↓ change stream' : ''}',
-                              style: context.type.body.copyWith(color: _error != null ? d.error : d.dim)),
+                              style: context.type.body.copyWith(color: _error != null ? d.error : d.text)),
                         ]),
                       ),
-                      if (ready)
-                        IconButton(tooltip: 'Play/Pause (Space)', onPressed: _togglePause, icon: Icon(_playing ? Ph.pause : Ph.play, color: d.text, size: 20)),
+                      if (ready) DesktopIconButton(icon: _playing ? Ph.pause : Ph.play, tooltip: _playing ? 'Pause (Space)' : 'Play (Space)', color: d.text, onTap: _togglePause),
                     ]),
                   ),
                   if (sameGame.length > 1)
                     Positioned(
                       left: 28, right: 28, bottom: 24,
-                      child: Wrap(spacing: 8, runSpacing: 8, children: [
-                        for (final c in sameGame)
-                          ActionChip(
-                            avatar: ProviderAvatar(c.provider, size: 22),
-                            label: Text(c.provider, style: TextStyle(color: c.id == _ch.id ? d.onAccent : d.text)),
-                            backgroundColor: c.id == _ch.id ? d.accent : d.surfaceHi.withValues(alpha: .8),
-                            side: BorderSide.none,
-                            shape: const StadiumBorder(),
-                            onPressed: () => _pick(c),
-                          ),
+                      child: Wrap(spacing: 10, runSpacing: 10, children: [
+                        for (final c in sameGame) FeedChip(c, selected: c.id == _ch.id, onTap: () => _pick(c)),
                       ]),
                     ),
                 ]),

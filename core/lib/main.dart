@@ -8,6 +8,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'api.dart';
 import 'approve.dart';
+import 'desktop.dart';
+import 'desktop_menu.dart';
 import 'auth.dart' show isLinkUrl, linkCode;
 import 'guide.dart';
 import 'home.dart';
@@ -124,10 +126,15 @@ class _WatchyAppState extends State<WatchyApp> {
           darkTheme: watchyTheme(Brightness.dark),
           themeMode: mode.mode,
           // copyWith(extensions:) replaces them all, so keep the palette next to the width-based type roles.
-          builder: (context, child) => LinuxTitleBar(
-            brightness: Theme.of(context).brightness,
-            child: Theme(data: Theme.of(context).copyWith(extensions: [WatchyType.forWidth(MediaQuery.sizeOf(context).width), WatchyColors.of(context)]), child: child!),
-          ),
+          builder: (context, child) {
+            final colors = WatchyColors.of(context);
+            // macOS: the title bar takes the page background, so the traffic lights sit on the app.
+            WindowChrome.appTitleBar(colors.bg, dark: Theme.of(context).brightness == Brightness.dark);
+            return LinuxTitleBar(
+              brightness: Theme.of(context).brightness,
+              child: DesktopMenuBar(child: Theme(data: Theme.of(context).copyWith(extensions: [WatchyType.forWidth(MediaQuery.sizeOf(context).width), colors]), child: child!)),
+            );
+          },
           home: _ready
               ? Shell(api: widget.api, onSignOut: _signOut)
               : SetupScreen(api: widget.api, error: _setupError, onDone: _signedIn),
@@ -220,65 +227,66 @@ class _ShellState extends State<Shell> {
   @override
   Widget build(BuildContext context) {
     final c = context.c;
-    Widget tab(String label, int i) {
-      final sel = (_tab == 1 ? 1 : 0) == i; // Settings (2) is a dialog on desktop: show Home
-      return Padding(
-        padding: const EdgeInsets.only(right: 6),
-        child: TextButton(
-          onPressed: () => setState(() => _tab = i),
-          style: TextButton.styleFrom(
-            backgroundColor: sel ? c.surfaceHi : Colors.transparent,
-            foregroundColor: sel ? c.text : c.dim,
-            shape: const StadiumBorder(),
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-            textStyle: context.type.label,
-          ),
-          child: Text(label),
-        ),
-      );
-    }
-
     final live = (_channels == null) ? null : buildGames(_channels!, _guide);
     final form = FormFactor.of(context);
     if (form.touch) return _touchShell(form, live);
-    return Scaffold(
-      body: Column(children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(36, 22, 36, 10),
-          child: Row(children: [
-            const Wordmark(size: 28),
-            const SizedBox(width: 32),
-            tab('Home', 0),
-            tab('Guide', 1),
-            const Spacer(),
-            if (_update != null)
-              Padding(
-                padding: const EdgeInsets.only(right: 16),
-                child: FilledButton.icon(
-                  onPressed: () => _install(_update!),
-                  style: FilledButton.styleFrom(backgroundColor: c.accent, foregroundColor: c.onAccent),
-                  icon: const Icon(Ph.update, size: 20),
-                  label: Text('Update to ${_update!.version}'),
-                ),
+    final home = _tab != 1; // Settings (2) is a dialog on desktop: show Home
+    return DesktopShortcuts(
+      actions: _desktopActions,
+      child: Scaffold(
+        body: Column(children: [
+          // Header / Desktop (Figma 12:14): wordmark, Home/Guide tabs, update button, clock, refresh, settings, sign out.
+          Padding(
+            padding: const EdgeInsets.fromLTRB(36, 18, 36, 10),
+            child: Row(children: [
+              const Wordmark(size: 30),
+              const SizedBox(width: 32),
+              DesktopTab(label: 'Home', selected: home, onTap: () => setState(() => _tab = 0)),
+              const SizedBox(width: 6),
+              DesktopTab(label: 'Guide', selected: !home, onTap: () => setState(() => _tab = 1)),
+              const SizedBox(width: 16),
+              Expanded(
+                child: _error == null
+                    ? const SizedBox.shrink()
+                    : Text(_error!, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.right, style: context.type.bodyS.copyWith(color: c.error)),
               ),
-            if (_error != null) Padding(padding: const EdgeInsets.only(right: 16), child: Text(_error!, style: context.type.bodyS.copyWith(color: c.error))),
-            Text(fmtTime(DateTime.now()), style: context.type.body.copyWith(color: c.dim)),
-            const SizedBox(width: 8),
-            IconButton(tooltip: 'Refresh', onPressed: _load, icon: Icon(Ph.retry, color: c.dim, size: 20)),
-            IconButton(tooltip: 'Settings', onPressed: () => showSettings(context, widget.api.prefs), icon: Icon(Ph.settings, color: c.dim, size: 20)),
-            IconButton(tooltip: 'Sign out', onPressed: () => widget.onSignOut(null), icon: Icon(Ph.signOut, color: c.dim, size: 20)),
-          ]),
-        ),
-        Expanded(
-          child: live == null
-              ? Center(child: CircularProgressIndicator(color: c.accent))
-              : _tab == 1
-                  ? GuideView(channels: _channels!, programmes: _guide, onPlay: _play)
-                  : HomeView(games: live, error: _error, onPlay: _play),
-        ),
-      ]),
+              const SizedBox(width: 8),
+              if (_update != null) ...[
+                DesktopButton(label: 'Update to ${_update!.version}', icon: Ph.update, onTap: () => _install(_update!)),
+                const SizedBox(width: 8),
+              ],
+              Text(fmtTime(DateTime.now()), style: context.type.body.copyWith(color: c.dim)),
+              const SizedBox(width: 8),
+              DesktopIconButton(icon: Ph.retry, tooltip: 'Refresh', onTap: _load),
+              const SizedBox(width: 8),
+              DesktopIconButton(icon: Ph.settings, tooltip: 'Settings', onTap: _settings),
+              const SizedBox(width: 8),
+              DesktopIconButton(icon: Ph.signOut, tooltip: 'Sign out', onTap: () => widget.onSignOut(null)),
+            ]),
+          ),
+          Expanded(
+            child: live == null
+                ? Center(child: CircularProgressIndicator(color: c.accent))
+                : _tab == 1
+                    ? GuideView(channels: _channels!, programmes: _guide, onPlay: _play)
+                    : HomeView(games: live, error: _error, onPlay: _play),
+          ),
+        ]),
+      ),
     );
   }
+
+  void _settings() => showSettings(context, widget.api.prefs, username: widget.api.username, onSignOut: () => widget.onSignOut(null));
+
+  /// The desktop commands: the macOS menu bar and the Cmd (Ctrl) shortcuts.
+  DesktopActions get _desktopActions => DesktopActions(
+        home: () => setState(() => _tab = 0),
+        guide: () => setState(() => _tab = 1),
+        refresh: _load,
+        settings: _settings,
+        signOut: () => widget.onSignOut(null),
+        update: _update == null ? null : () => _install(_update!),
+      );
 
   /// Phone and tablet: wordmark header, Home / Guide / Settings in the bottom nav, pull to refresh.
   /// The phone Settings tab has its own title instead of the header (Figma `20:466`).

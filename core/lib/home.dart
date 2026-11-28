@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'assets.dart';
+import 'desktop.dart';
 import 'game_sheet.dart';
 import 'models.dart';
 import 'icons.dart';
@@ -59,14 +60,16 @@ class _GameRow extends StatelessWidget {
         height: 180,
         child: Pressable(
           autofocus: autofocus,
+          ringOnHover: true,
           onTap: () => onPlay(g.feeds.first),
           // Artwork tile: Dark in both themes.
           child: AlwaysDark(
             child: Stack(fit: StackFit.expand, children: [
               MatchupArt(g),
-              const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.bottomCenter, end: Alignment(0, .2), colors: [Color(0xE60A0F16), Color(0x000A0F16)]))),
+              // gray/950 from 45% down to 90% at the bottom (Figma "scrim gradient").
+              const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: [.45, 1], colors: [Color(0x000A0F16), Color(0xE60A0F16)]))),
               Positioned(left: 12, top: 12, child: LiveBadge(g.live)),
-              Positioned(left: 14, bottom: 12, child: Row(children: [const Icon(Ph.play, size: 20), const SizedBox(width: 4), Text('Watch', style: context.type.label)])),
+              Positioned(left: 14, bottom: 12, child: Row(children: [const Icon(Ph.play, size: 20), const SizedBox(width: 4), Text('Watch', style: context.type.labelS)])),
             ]),
           ),
         ),
@@ -81,40 +84,10 @@ class _GameRow extends StatelessWidget {
           const SizedBox(height: 18),
           Text('${g.feeds.length} ${g.feeds.length == 1 ? 'STREAM' : 'STREAMS'}', style: context.type.overline.copyWith(color: context.c.faint)),
           const SizedBox(height: 10),
-          Wrap(spacing: 10, runSpacing: 10, children: [for (final c in g.feeds) _FeedChip(c, () => onPlay(c))]),
+          Wrap(spacing: 10, runSpacing: 10, children: [for (final c in g.feeds) FeedChip(c, onTap: () => onPlay(c))]),
         ]),
       ),
     ]);
-  }
-}
-
-class _FeedChip extends StatelessWidget {
-  final Channel c;
-  final VoidCallback onTap;
-  const _FeedChip(this.c, this.onTap);
-  @override
-  Widget build(BuildContext context) {
-    final role = feedRole(c);
-    final showRole = role != Role.other && !RegExp(r'\b(home|away)\b', caseSensitive: false).hasMatch(c.provider);
-    return Pressable(
-      onTap: onTap,
-      color: context.c.surfaceHi,
-      hoverColor: context.c.accent,
-      hoverForeground: context.c.onAccent,
-      outline: false,
-      radius: BorderRadius.circular(10),
-      builder: (context, on) => Padding(
-        padding: const EdgeInsets.fromLTRB(8, 8, 16, 8),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          ProviderAvatar(c.provider, size: 32),
-          const SizedBox(width: 10),
-          Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            Text(c.provider, style: context.type.labelS),
-            if (showRole) Text(role == Role.home ? 'Home feed' : 'Away feed', style: context.type.caption.copyWith(color: on ? context.c.onAccent : context.c.dim)),
-          ]),
-        ]),
-      ),
-    );
   }
 }
 

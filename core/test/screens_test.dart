@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:watchy_mac/api.dart';
+import 'package:watchy_mac/desktop.dart';
 import 'package:watchy_mac/guide.dart';
 import 'package:watchy_mac/home.dart';
 import 'package:watchy_mac/models.dart';
@@ -63,7 +64,12 @@ void main() {
           : GuideView(channels: channels, programmes: programmes, onPlay: (_) {});
       await t.runAsync(() async {
         await t.pumpWidget(frame(b, Column(children: [
-          Padding(padding: const EdgeInsets.fromLTRB(36, 22, 36, 10), child: Row(children: [const Wordmark(size: 28), const SizedBox(width: 32), Text('Home      Guide', style: WatchyType.desktop.label.copyWith(color: WatchyColors.forBrightness(b).dim))])),
+          // Header / Desktop (Figma 12:14), without the clock and buttons.
+          Padding(padding: const EdgeInsets.fromLTRB(36, 18, 36, 10), child: Row(children: [
+            const Wordmark(size: 30), const SizedBox(width: 32),
+            DesktopTab(label: 'Home', selected: screen == 'home', onTap: () {}), const SizedBox(width: 6),
+            DesktopTab(label: 'Guide', selected: screen == 'guide', onTap: () {}),
+          ])),
           Expanded(child: body),
         ])));
         for (final e in find.byType(Image).evaluate()) {

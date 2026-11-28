@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'assets.dart';
 import 'auth.dart' show authOrigin;
+import 'desktop.dart';
 import 'icons.dart';
 import 'nav.dart';
 import 'streams.dart';
@@ -62,64 +63,84 @@ class FavouriteTeam {
 /// The current Appearance; `WatchyApp` rebuilds its theme when it changes.
 final appearance = ValueNotifier<Appearance>(Appearance.system);
 
-/// Settings: Appearance → Theme (System / Light / Dark) and Playback → Stream format (Auto / fMP4 / MPEG-TS). Saved on this device.
-Future<void> showSettings(BuildContext context, SharedPreferences prefs) => showDialog(
+/// Desktop Settings dialog (Figma "Settings dialog" 14:418): Appearance → Theme, Playback → Stream format,
+/// Account (who is signed in, Manage account, Sign out), Done. Same saved settings as the phone Settings tab.
+Future<void> showSettings(BuildContext context, SharedPreferences prefs, {String username = '', VoidCallback? onSignOut}) => showDialog(
       context: context,
+      barrierColor: context.c.scrim,
       builder: (_) => StatefulBuilder(builder: (context, setState) {
-        final c = context.c;
-        final cur = Streams.setting(prefs);
-        final style = SegmentedButton.styleFrom(
-          selectedBackgroundColor: c.accent,
-          selectedForegroundColor: c.onAccent,
-          foregroundColor: c.dim,
-          side: BorderSide(color: c.stroke),
-        );
-        return AlertDialog(
+        final c = context.c, t = context.type;
+        final theme = AppearanceSetting.read(prefs), format = Streams.setting(prefs);
+        Widget overline(String s) => Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(s, style: t.overline.copyWith(color: c.faint)));
+        Widget label(String s) => Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(s, style: t.labelL.copyWith(color: c.text)));
+        Widget hint(String s) => Padding(padding: const EdgeInsets.only(top: 10), child: Text(s, style: t.bodyS.copyWith(color: c.dim)));
+        return Dialog(
           backgroundColor: c.surface,
-          title: Text('Settings', style: context.type.title2.copyWith(color: c.text)),
-          content: SizedBox(
-            width: 460,
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('APPEARANCE', style: context.type.overline.copyWith(color: c.faint)),
-              const SizedBox(height: 12),
-              Text('Theme', style: context.type.labelL.copyWith(color: c.text)),
-              const SizedBox(height: 10),
-              SegmentedButton<Appearance>(
-                showSelectedIcon: false,
-                style: style,
-                segments: [for (final a in Appearance.values) ButtonSegment(value: a, label: Text(a.label))],
-                selected: {AppearanceSetting.read(prefs)},
-                onSelectionChanged: (s) async {
-                  await AppearanceSetting.write(prefs, s.first);
-                  appearance.value = s.first;
-                  setState(() {});
-                },
-              ),
-              const SizedBox(height: 28),
-              Text('PLAYBACK', style: context.type.overline.copyWith(color: c.faint)),
-              const SizedBox(height: 12),
-              Text('Stream format', style: context.type.labelL.copyWith(color: c.text)),
-              const SizedBox(height: 10),
-              SegmentedButton<StreamFormat>(
-                showSelectedIcon: false,
-                style: style,
-                segments: [for (final f in StreamFormat.values) ButtonSegment(value: f, label: Text(f.label))],
-                selected: {cur},
-                onSelectionChanged: (s) async {
-                  await Streams.setSetting(prefs, s.first);
-                  setState(() {});
-                },
-              ),
-              const SizedBox(height: 10),
-              Text(cur.hint, style: context.type.bodyS.copyWith(color: c.dim)),
-              const SizedBox(height: 28),
-              Text('ACCOUNT', style: context.type.overline.copyWith(color: c.faint)),
-              const SizedBox(height: 4),
-              Text('Passkeys, password and signed-in devices', style: context.type.bodyS.copyWith(color: c.dim)),
-              const ManageAccountLink(),
-            ]),
+          insetPadding: const EdgeInsets.all(24),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: BorderSide(color: c.stroke)),
+          child: SizedBox(
+            width: 520,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(28, 28, 28, 24),
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Settings', style: t.title3.copyWith(color: c.text)),
+                const SizedBox(height: 22),
+                overline('APPEARANCE'),
+                label('Theme'),
+                Segmented<Appearance>(
+                  expand: false,
+                  values: Appearance.values,
+                  selected: theme,
+                  label: (a) => a.label,
+                  onSelect: (a) async {
+                    await AppearanceSetting.write(prefs, a);
+                    appearance.value = a;
+                    setState(() {});
+                  },
+                ),
+                hint(theme.hint('system', MediaQuery.platformBrightnessOf(context))),
+                const SizedBox(height: 26),
+                overline('PLAYBACK'),
+                label('Stream format'),
+                Segmented<StreamFormat>(
+                  expand: false,
+                  values: StreamFormat.values,
+                  selected: format,
+                  label: (f) => f.label,
+                  onSelect: (f) async {
+                    await Streams.setSetting(prefs, f);
+                    setState(() {});
+                  },
+                ),
+                hint(format.hint),
+                const SizedBox(height: 24),
+                overline('ACCOUNT'),
+                Row(children: [
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      if (username.isNotEmpty) Text(username, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.labelL.copyWith(color: c.text)),
+                      Padding(padding: const EdgeInsets.only(top: 2), child: Text('Signed in to your Watchy account', style: t.bodyS.copyWith(color: c.dim))),
+                    ]),
+                  ),
+                  const ManageAccountLink(),
+                ]),
+                if (onSignOut != null) ...[
+                  const SizedBox(height: 16),
+                  DesktopButton(
+                    label: 'Sign out',
+                    icon: Ph.signOut,
+                    primary: false,
+                    onTap: () {
+                      Navigator.of(context).pop();
+                      onSignOut();
+                    },
+                  ),
+                ],
+                const SizedBox(height: 24),
+                Align(alignment: Alignment.centerRight, child: DesktopButton(label: 'Done', autofocus: true, onTap: () => Navigator.of(context).pop())),
+              ]),
+            ),
           ),
-          actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Done'))],
         );
       }),
     );
@@ -223,7 +244,9 @@ class Segmented<T> extends StatelessWidget {
   final T selected;
   final String Function(T) label;
   final ValueChanged<T> onSelect;
-  const Segmented({super.key, required this.values, required this.selected, required this.label, required this.onSelect});
+  /// Equal-width options filling the row (phone, tablet); false hugs each label (desktop dialog).
+  final bool expand;
+  const Segmented({super.key, required this.values, required this.selected, required this.label, required this.onSelect, this.expand = true});
 
   @override
   Widget build(BuildContext context) {
@@ -231,11 +254,12 @@ class Segmented<T> extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(color: c.bg, border: Border.all(color: c.strokeStrong), borderRadius: BorderRadius.circular(10)),
-      child: Row(children: [
+      child: Row(mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min, children: [
         for (final (i, v) in values.indexed) ...[
           if (i > 0) const SizedBox(width: 4),
-          Expanded(
-            child: Semantics(
+          Segmented._flex(
+            expand,
+            Semantics(
               selected: v == selected,
               button: true,
               excludeSemantics: true,
@@ -250,7 +274,7 @@ class Segmented<T> extends StatelessWidget {
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(minHeight: 44),
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(8, 8, 8, 6),
+                      padding: expand ? const EdgeInsets.fromLTRB(8, 8, 8, 6) : const EdgeInsets.fromLTRB(16, 8, 16, 6),
                       child: Column(mainAxisSize: MainAxisSize.min, children: [
                         Text(label(v), maxLines: 1, overflow: TextOverflow.ellipsis, style: context.type.labelS.copyWith(color: v == selected ? c.text : c.dim)),
                         const SizedBox(height: 5),
@@ -266,6 +290,8 @@ class Segmented<T> extends StatelessWidget {
       ]),
     );
   }
+
+  static Widget _flex(bool expand, Widget child) => expand ? Expanded(child: child) : child;
 }
 
 /// Favourite team field: a bordered row with the team's logo and name; tapping opens the team list.

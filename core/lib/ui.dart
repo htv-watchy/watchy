@@ -208,22 +208,25 @@ class MatchupArt extends StatelessWidget {
   }
 }
 
-/// Hover/focus feedback for clickable cards: lifts and outlines.
+/// Hover/focus feedback for clickable desktop cards and guide cells (Figma "Game card" 10:81, "Guide cell" 10:51):
+/// fill changes on hover, and a 2 px focus ring sits outside with a 2 px gap. No zoom and no shadow on desktop.
 class Pressable extends StatefulWidget {
-  /// Use [child], or [builder] when the content needs the hover/focus state (e.g. a dim caption that turns `onAccent`).
+  /// Use [child], or [builder] when the content needs the hover/focus state.
   final Widget? child;
   final Widget Function(BuildContext context, bool on)? builder;
   final VoidCallback onTap;
   final BorderRadius radius;
-  /// Default to the palette's surface, surfaceHi and focus colours.
-  final Color? color, hoverColor, hoverBorder;
-  /// Text and icon colour while hovered or focused (e.g. `onAccent` when [hoverColor] is the accent).
+  /// Default to the palette's surface and surfaceHi.
+  final Color? color, hoverColor;
+  /// Text and icon colour while hovered or focused.
   final Color? hoverForeground;
-  /// Draw the 2 px hover/focus outline.
-  final bool outline;
+  /// Also draw the ring while the mouse is over it (cards with no fill change of their own).
+  final bool ringOnHover;
+  /// 1 px stroke border at rest.
+  final bool border;
   final bool autofocus;
   final ValueChanged<bool>? onFocus;
-  const Pressable({super.key, this.child, this.builder, required this.onTap, this.radius = const BorderRadius.all(Radius.circular(12)), this.color, this.hoverColor, this.hoverBorder, this.hoverForeground, this.outline = true, this.autofocus = false, this.onFocus}) : assert(child != null || builder != null);
+  const Pressable({super.key, this.child, this.builder, required this.onTap, this.radius = const BorderRadius.all(Radius.circular(12)), this.color, this.hoverColor, this.hoverForeground, this.ringOnHover = false, this.border = false, this.autofocus = false, this.onFocus}) : assert(child != null || builder != null);
   @override
   State<Pressable> createState() => _PressableState();
 }
@@ -234,7 +237,7 @@ class _PressableState extends State<Pressable> {
   Widget build(BuildContext context) {
     final on = _hover || _focus;
     final c = context.c, w = widget;
-    final outline = on && w.outline;
+    final ring = _focus || (_hover && w.ringOnHover);
     var child = w.builder?.call(context, on) ?? w.child!;
     if (on && w.hoverForeground != null) {
       child = DefaultTextStyle.merge(style: TextStyle(color: w.hoverForeground), child: IconTheme.merge(data: IconThemeData(color: w.hoverForeground), child: child));
@@ -253,21 +256,23 @@ class _PressableState extends State<Pressable> {
       actions: {ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => widget.onTap())},
       child: GestureDetector(
         onTap: widget.onTap,
-        child: AnimatedScale(
-          scale: on ? 1.03 : 1,
-          duration: const Duration(milliseconds: 140),
-          child: AnimatedContainer(
+        child: Stack(fit: StackFit.passthrough, clipBehavior: Clip.none, children: [
+          AnimatedContainer(
             duration: const Duration(milliseconds: 140),
             clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
               color: on ? w.hoverColor ?? c.surfaceHi : w.color ?? c.surface,
               borderRadius: w.radius,
-              border: Border.all(color: outline ? w.hoverBorder ?? c.focus : c.stroke, width: outline ? 2 : 1),
-              boxShadow: on ? const [BoxShadow(color: Color(0x66000000), blurRadius: 18, offset: Offset(0, 8))] : null,
+              border: w.border ? Border.all(color: c.stroke) : null,
             ),
             child: child,
           ),
-        ),
+          if (ring)
+            Positioned(
+              left: -4, top: -4, right: -4, bottom: -4,
+              child: IgnorePointer(child: DecoratedBox(decoration: BoxDecoration(border: Border.all(color: c.focus, width: 2), borderRadius: w.radius + const BorderRadius.all(Radius.circular(4))))),
+            ),
+        ]),
       ),
     );
   }

@@ -158,18 +158,16 @@ class _Row extends StatelessWidget {
                     onTap: () => onPlay(channel),
                     onFocus: (v) { if (v) onFocus(channel, p); },
                     radius: BorderRadius.circular(6),
-                    color: p != null && !p.soon && !now.isBefore(p.s) && now.isBefore(p.e) ? context.c.surfaceHi : context.c.surface,
-                    hoverColor: context.c.accent,
-                    hoverForeground: context.c.onAccent,
-                    outline: false,
+                    // Guide cell (Figma 10:51): surface at rest, accent-dim while on air, surface-hi on hover.
+                    color: p == null || (!p.soon && !now.isBefore(p.s) && now.isBefore(p.e)) ? context.c.accentDim : context.c.surface,
                     builder: (context, on) => MouseRegion(
                       onEnter: (_) => onFocus(channel, p),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 12),
                         child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text(p?.title ?? channel.game, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.type.matchupS),
+                          Text(p?.title ?? channel.game, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.type.matchupS.copyWith(color: context.c.text)),
                           const SizedBox(height: 3),
-                          Text(p == null ? 'Live stream' : p.soon ? 'Starting soon' : '${fmtTime(p.s)} – ${fmtTime(p.e)}', maxLines: 1, style: context.type.caption.copyWith(color: on ? context.c.onAccent : context.c.dim)),
+                          Text(p == null ? 'Live stream' : p.soon ? 'Starting soon' : '${fmtTime(p.s)} – ${fmtTime(p.e)}', maxLines: 1, style: context.type.caption.copyWith(color: context.c.dim)),
                         ]),
                       ),
                     ),

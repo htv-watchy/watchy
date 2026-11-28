@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:watchy_mac/auth.dart';
+import 'package:watchy_mac/desktop.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:watchy_mac/api.dart';
 import 'package:watchy_mac/main.dart';
+import 'package:watchy_mac/models.dart';
 import 'package:watchy_mac/nav.dart';
 import 'package:watchy_mac/settings.dart';
 import 'package:watchy_mac/streams.dart';
@@ -124,6 +127,54 @@ void main() {
     await t.tap(find.text('None'));
     await t.pumpAndSettle();
     expect(FavouriteTeam.read(prefs), isNull);
+  });
+
+  testWidgets('desktop: header tabs show the selected bar and Ctrl+1/2 switch pages', (t) async {
+    await pumpShell(t, const Size(1280, 800));
+    DesktopTab tab(String l) => t.widget<DesktopTab>(find.widgetWithText(DesktopTab, l));
+    expect(tab('Home').selected, isTrue);
+    await t.tap(find.text('Guide'));
+    await t.pump();
+    expect(tab('Guide').selected, isTrue);
+    expect(tab('Home').selected, isFalse);
+    // Windows and Linux bind Ctrl; macOS takes Cmd from the menu bar.
+    await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await t.sendKeyEvent(LogicalKeyboardKey.digit1);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await t.pump();
+    expect(tab('Home').selected, isTrue);
+  });
+
+  testWidgets('desktop: Settings dialog saves the theme, shows the account and signs out', (t) async {
+    final signOuts = await pumpShell(t, const Size(1280, 800));
+    await t.tap(find.byTooltip('Settings'));
+    await t.pumpAndSettle();
+    expect(find.text('APPEARANCE'), findsOneWidget);
+    expect(find.text('marcus'), findsOneWidget);
+    expect(find.text('Manage account'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('Dark'));
+    await t.pumpAndSettle();
+    expect(AppearanceSetting.read(prefs), Appearance.dark);
+    await t.tap(find.descendant(of: find.byType(Dialog), matching: find.text('Sign out')));
+    await t.pumpAndSettle();
+    expect(signOuts, [null]);
+    expect(find.text('APPEARANCE'), findsNothing); // the dialog closed
+  });
+
+  testWidgets('desktop: Ctrl+, opens Settings and Done closes it', (t) async {
+    await pumpShell(t, const Size(1280, 800));
+    await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await t.sendKeyEvent(LogicalKeyboardKey.comma);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await t.pumpAndSettle();
+    expect(find.text('Settings'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('Done'));
+    await t.pumpAndSettle();
+    expect(find.text('APPEARANCE'), findsNothing);
+  });
+
+  test('feed role label: Home/Away feed unless the provider says so', () {
+    expect(feedRoleLabel(Channel(id: '1', name: 'TOR @ MTL · TSN (away feed)', url: '', game: 'TOR @ MTL', provider: 'TSN (away feed)', away: 'TOR', home: 'MTL')), isNull);
   });
 
   test('Theme hint names the device and the current platform appearance', () {
