@@ -5,31 +5,42 @@ phone next), Android TV and Samsung Tizen. It replaces the v1 contract, where ea
 sent a username and password to `https://tv.zuxi.me/auth/key` and got the stream key back.
 
 What changes from v1, and why:
-- **Sign-in moves to the website**, `https://watchy.zuxi.me` (watchy-web, in Docker on the
-  same server as the stream host). The stream host `https://tv.zuxi.me` keeps serving
+- **Sign-in moves to its own backend**, `https://key.zuxi.me` (a container built from
+  `server/` in this repo, on the same server as the stream host). The stream host `https://tv.zuxi.me` keeps serving
   playlists, guides and streams exactly as before.
 - **Passkeys (WebAuthn) are the main way to sign in**, with username and password as the
   fallback.
 - **Apps no longer save the password.** v1 apps kept the plain password so they could sign
   in again on every launch. v2 apps keep a revocable **device token** instead.
 - **TVs sign in with a QR code and a short code**, approved on a phone or computer.
-- **Every signed-in device can be listed and signed out** from the website.
+- **Every signed-in device can be listed and signed out** from `https://key.zuxi.me/account`.
+- **The website becomes a client like the apps.**
 - Signing in still hands back `{base, secret}`, so stream URLs don't change.
 
 ## Decisions
 
 Made by Marcus on 2026-11-28:
 1. The sign-in service (the v1 `/auth/key` and every new route) lives on
-   `https://watchy.zuxi.me`, not on `tv.zuxi.me`.
+   `https://key.zuxi.me`, a separate backend, not on `watchy.zuxi.me` or `tv.zuxi.me`.
 2. The sign-in layout on web and app is **Split**: "Sign in with a passkey" is the main
    button, and the username and password form is the fallback.
 3. TV sign-in: the TV shows a QR code and a short code together. Scanning the QR code opens
-   the Watchy mobile app if it is installed, or otherwise `watchy.zuxi.me/link` with the code
+   the Watchy mobile app if it is installed, or otherwise `key.zuxi.me/link` with the code
    already filled in. The website can also be opened directly on any device to type the code.
    Approval happens there with a passkey or password, and the TV then signs in.
-4. Accepted as proposed: one account store in watchy-web; a browser handoff for passkeys in
+4. Accepted as proposed: one account store, in the key backend; a browser handoff for passkeys in
    the desktop and phone app; device tokens instead of saved passwords; `{base, secret}`
    kept as it is; v1 `/auth/key` kept as a shim while apps update.
+5. The backend is its own container, built from `server/` in the watchy repo (Dockerfile and
+   compose). It holds the account store, password and passkey sign-in, devices and
+   revocation, and hands out the stream info.
+6. Every Watchy client (web, desktop and mobile app, TV apps) is a client of that backend.
+   watchy-web is only a frontend and no longer stores users or checks passwords.
+7. Backend shape (proposed by the PM, confirmed by Marcus on the decision card): TypeScript on Node 24 (type
+   stripping, no build step), Hono, SQLite through the built-in `node:sqlite`, dependencies
+   `hono`, `@hono/node-server`, `@simplewebauthn/server` and `bcryptjs`. The backend serves
+   the sign-in pages itself as plain HTML and one script, styled from
+   `tokens/watchy.tokens.json`.
 
 ---
 
@@ -37,24 +48,52 @@ Made by Marcus on 2026-11-28:
 
 | Host | Owner | Serves |
 |---|---|---|
-| `https://watchy.zuxi.me` | watchy-web (Next.js, Docker) | Accounts, passkeys, devices, every `/api/auth/*` route, the pages `/login`, `/link`, `/auth/app`, `/setup`, `/settings/security`, and the two `/.well-known/` app link files |
-| `https://tv.zuxi.me` | stream host (Pi / Docker, not in a repo) | `/<SECRET>/playlist.m3u`, `guide.xml`, `channels.json`, `ch_xxx/index.m3u8` and the `fmp4/` variants, unchanged. During migration it reverse-proxies `/auth/*` to watchy-web |
+| `https://key.zuxi.me` | Watchy key backend (`server/` in this repo, image `ghcr.io/htv-watchy/watchy-key`) | Accounts, passkeys, devices, every `/api/*` route, the v1 `/auth/key`, the pages `/login`, `/link`, `/authorize`, `/setup`, `/account`, and the two `/.well-known/` files |
+| `https://watchy.zuxi.me` | watchy-web (frontend only) | The web app. Signs in through key.zuxi.me like every other client |
+| `https://tv.zuxi.me` | stream host (Pi / Docker, not in a repo) | `/<SECRET>/playlist.m3u`, `guide.xml`, `channels.json`, `ch_xxx/index.m3u8` and the `fmp4/` variants, unchanged. During migration it forwards `/auth/*` to the key backend |
 
-- **WebAuthn relying party:** `rp.id = "watchy.zuxi.me"`, `rp.name = "Watchy"`, expected
-  origin `https://watchy.zuxi.me`. Changing the RP ID later makes every passkey stop working,
+- **WebAuthn relying party:** `rp.id = "key.zuxi.me"`, `rp.name = "Watchy"`, expected
+  origin `https://key.zuxi.me`. Changing the RP ID later makes every passkey stop working,
   so it is fixed by this contract.
-- **`base`** returned to apps is watchy-web's `HTV_BASE_URL` (`https://tv.zuxi.me`).
-  **`secret`** is watchy-web's `HTV_SECRET`, the same shared path segment as in v1.
-- **Rotating the secret:** change it in the stream host config and in watchy-web's env (keep
-  both in the same compose `.env`), then restart both. Every app picks up the new secret at
-  its next refresh, as in v1.
+- **`base`** returned to clients comes from the backend's env `HTV_BASE_URL`
+  (`https://tv.zuxi.me`). **`secret`** comes from its env `HTV_SECRET`, the same shared path
+  segment as in v1.
+- **Rotating the secret:** change `HTV_SECRET` in the one compose `.env` shared by the stream
+  server and the key service, then restart both. Every app picks up the new secret at its
+  next refresh, as in v1. watchy-web no longer holds the secret.
+
+## Backend service
+
+- **Code:** `server/` in the watchy repo: `server/src/` (TypeScript, run directly by Node 24),
+  `server/test/` (`node --test`), `server/Dockerfile` (node:24-bookworm-slim, non-root,
+  `/data` volume, HEALTHCHECK on `/api/health`) and `server/compose.yaml`.
+- **Stack:** Hono on `@hono/node-server`, SQLite through `node:sqlite`,
+  `@simplewebauthn/server` (and `@simplewebauthn/browser`, bundled as a static file for the
+  pages), `bcryptjs`. No other runtime dependencies.
+- **Env:** `HTV_SECRET`, `HTV_BASE_URL` (default `https://tv.zuxi.me`), `PUBLIC_ORIGIN`
+  (default `https://key.zuxi.me`), `RP_ID` (default `key.zuxi.me`), `KEY_DB` (default
+  `/data/key.db`), `PORT` (default `8790`), `TRUST_PROXY` (CIDR of the reverse proxy; only
+  then is `X-Forwarded-For` used), `ALLOWED_RETURN_ORIGINS` (default
+  `https://watchy.zuxi.me`, the web clients allowed in the handoff), `APPLE_APP_IDS`,
+  `ANDROID_PACKAGE`, `ANDROID_CERT_SHA256`, and `HTV_USERS` (optional, imported once).
+- **Pages:** server-rendered HTML with one script and one stylesheet built from
+  `tokens/watchy.tokens.json`, in the Split layout. No frontend framework.
+- **Image:** the GitHub Actions workflow `.github/workflows/key.yml` builds
+  `ghcr.io/htv-watchy/watchy-key` for linux/amd64 and linux/arm64 on every push to `main`
+  that touches `server/`, and tags it `latest` and `sha-…`.
+- **Compose:** service `key`, the image above, `restart: unless-stopped`, volume
+  `key-data:/data`, env from the shared `.env`, no published port. The reverse proxy reaches
+  it at `http://key:8790` on the Docker network. A sample is in `server/compose.yaml`, to
+  merge into the existing stack.
+- **Reverse proxy:** `key.zuxi.me` goes to `http://key:8790` (all paths). During migration,
+  `tv.zuxi.me/auth/*` goes to `http://key:8790/auth/*` (reverse proxy, not a redirect).
 
 ## Account store and admin CLI
 
-One store, in watchy-web. It replaces the `HTV_USERS` env var in watchy-web and the separate
-user list of the v1 service on the stream host.
+One store, in the key backend. It replaces the `HTV_USERS` env var in watchy-web and the v1
+user list on the stream host.
 
-- A **SQLite** file on a Docker volume: env `WATCHY_DB`, default `/data/watchy.db`. Never in
+- A **SQLite** file on a Docker volume: env `KEY_DB`, default `/data/key.db`. Never in
   the image.
 - **users:** `id`, `username` (lower-cased, unique), `password_hash` (bcrypt; empty means a
   passkey-only account), `created_at`, `disabled_at`.
@@ -65,16 +104,16 @@ user list of the v1 service on the stream host.
   `token_hash` (SHA-256 of the device token), `created_at`, `last_seen_at`, `revoked_at`.
 - **Short-lived rows** (a table or memory): WebAuthn challenges (5 minutes, single use), app
   handoff codes (60 seconds, single use), TV device codes (10 minutes).
-- On first start watchy-web imports `HTV_USERS`. The stream host's v1 users are imported
+- On first start the backend imports `HTV_USERS` if it is set. The stream host's v1 users are imported
   with `import-htv-users`. If their hash format isn't bcrypt, those users get a setup link
   instead.
 
-Admin CLI, run with `docker exec watchy node scripts/admin.mjs <command>`. There is no web
+Admin CLI, run with `docker exec key node src/admin.ts <command>`. There is no web
 admin UI.
 
 | Command | Does |
 |---|---|
-| `add <user> [--password]` | Adds a user. Without `--password` it prints a one-time setup link `https://watchy.zuxi.me/setup?t=…`, valid 24 hours, where the person adds a passkey, a password or both |
+| `add <user> [--password]` | Adds a user. Without `--password` it prints a one-time setup link `https://key.zuxi.me/setup?t=…`, valid 24 hours, where the person adds a passkey, a password or both |
 | `remove <user>` | Removes the user and revokes all their devices and passkeys |
 | `passwd <user>` | Sets or changes a password |
 | `list` | Lists users |
@@ -97,7 +136,7 @@ admin UI.
   `token`, `device/start`, `device/poll`, `refresh`, `signout`, `health`) send
   `Access-Control-Allow-Origin: *` and answer `OPTIONS` preflights, so Tizen and other
   web-based clients work. Routes that use the session cookie are same-origin only, and reject
-  a `POST` whose `Origin` isn't `https://watchy.zuxi.me` (CSRF protection).
+  a `POST` whose `Origin` isn't `https://key.zuxi.me` (CSRF protection).
 
 **Device object.** Apps describe themselves when they sign in:
 
@@ -105,11 +144,11 @@ admin UI.
 "device": {"kind": "app", "name": "Marcus's MacBook", "platform": "macos", "version": "1.4.0"}
 ```
 
-- `kind`: `app` | `tv`
-- `platform`: `macos` | `windows` | `linux` | `ios` | `android` | `androidtv` | `tizen`
+- `kind`: `web` | `app` | `tv` (`web` is used by watchy-web)
+- `platform`: `web` | `macos` | `windows` | `linux` | `ios` | `android` | `androidtv` | `tizen`
 
-**App success body.** Returned by password sign-in with a device, `/api/auth/token` and
-`/api/auth/device/poll`:
+**App success body.** Returned by password sign-in with a device, `/api/token` and
+`/api/device/poll`:
 
 ```json
 {
@@ -117,9 +156,18 @@ admin UI.
   "device_id": "dev_…",
   "username": "alice",
   "base": "https://tv.zuxi.me",
-  "secret": "<SECRET>"
+  "secret": "<SECRET>",
+  "feeds": {
+    "playlist": "https://tv.zuxi.me/<SECRET>/playlist.m3u",
+    "guide": "https://tv.zuxi.me/<SECRET>/guide.xml",
+    "channels": "https://tv.zuxi.me/<SECRET>/channels.json"
+  }
 }
 ```
+
+Every stream-info response (the app success body and `refresh`) carries `feeds`, so clients
+don't build these URLs. Stream URLs stay `{base}/{secret}/ch_xxx/index.m3u8` (and the
+`/fmp4/` variant), built by the client as before.
 
 ## Legacy v1 shim
 
@@ -127,7 +175,7 @@ Kept so app builds from before v2 keep working. Remove it once no build uses it 
 Migration order).
 
 ```http
-POST https://watchy.zuxi.me/api/auth/key
+POST https://key.zuxi.me/auth/key
 Content-Type: application/json
 
 {"username": "alice", "password": "…"}
@@ -140,47 +188,45 @@ Content-Type: application/json
 - **400** malformed body
 
 ```http
-GET https://watchy.zuxi.me/api/auth/health
+GET https://key.zuxi.me/auth/health
+GET https://key.zuxi.me/api/health
 ```
 
 - **200** `{"ok": true}`
 
-- `https://tv.zuxi.me/auth/*` is **reverse-proxied** to watchy-web (`/auth/key` →
-  `/api/auth/key`, `/auth/health` → `/api/auth/health`). Not a redirect: clients may not send
+- `https://tv.zuxi.me/auth/*` is **reverse-proxied** to the key backend (same paths: `/auth/key`,
+  `/auth/health`). Not a redirect: clients may not send
   the `POST` again after a redirect to another host.
 - Every call is logged as `auth.legacy`, so we can see when it stops being used.
 - **New default `AUTH_URL`** for builds that still make the v1 call:
-  `https://watchy.zuxi.me/api/auth/key`.
+  `https://key.zuxi.me/auth/key`.
 
 ## Password sign-in
 
-Used by the web form and by the password fallback in every app.
+Used by the `/login` page form on key.zuxi.me and by the password fallback in every app.
 
 ```http
-POST https://watchy.zuxi.me/api/auth/password
+POST https://key.zuxi.me/api/password
 Content-Type: application/json
 
 {"username": "alice", "password": "…", "device": { … }}
 ```
 
 - **200** with `device` (apps): the app success body.
-- **200** without `device` (web form): `{"ok": true, "username": "alice"}` and the session
-  cookie is set.
+- **200** without `device` (`/login` page form): `{"ok": true, "username": "alice"}` and the
+  backend session cookie `key_session` is set.
 - **401** `{"error": "Invalid username or password."}`, the same for an unknown user, a wrong
   password and a passkey-only account.
 - **429** `{"error": "Too many attempts. Try again later."}`
 - **400** malformed body.
 
-The web's current `POST /api/login` becomes this route. Keep `/api/login` as an alias until
-the web form is switched.
+## Passkey sign-in (key.zuxi.me pages)
 
-## Web passkey sign-in
-
-Runs in the browser on `https://watchy.zuxi.me` only. The app and TV flows below reuse it.
+Runs in the browser on `https://key.zuxi.me` only. The app and TV flows below reuse it.
 Recommended library: `@simplewebauthn/server`, with `@simplewebauthn/browser` on the page.
 
 ```http
-POST https://watchy.zuxi.me/api/auth/passkey/options
+POST https://key.zuxi.me/api/passkey/options
 Content-Type: application/json
 
 {}
@@ -188,7 +234,7 @@ Content-Type: application/json
 
 - **200** `PublicKeyCredentialRequestOptionsJSON`:
   ```json
-  {"challenge": "…", "rpId": "watchy.zuxi.me", "timeout": 60000,
+  {"challenge": "…", "rpId": "key.zuxi.me", "timeout": 60000,
    "userVerification": "preferred", "allowCredentials": []}
   ```
   `allowCredentials` is empty because passkeys are discoverable: no username is needed, and
@@ -196,7 +242,7 @@ Content-Type: application/json
   browser with a short httpOnly cookie `watchy_chal` (5 minutes, single use).
 
 ```http
-POST https://watchy.zuxi.me/api/auth/passkey/verify
+POST https://key.zuxi.me/api/passkey/verify
 Content-Type: application/json
 
 {"credential": <AuthenticationResponseJSON>}
@@ -212,17 +258,17 @@ otherwise it answers 401 and logs `auth.passkey_clone`.
 
 ## Passkey and password management
 
-All of these need a web session (cookie).
+All of these need a key.zuxi.me session (cookie).
 
 ```http
-POST https://watchy.zuxi.me/api/auth/passkey/register/options
+POST https://key.zuxi.me/api/passkey/register/options
 Content-Type: application/json
 
 {}
 ```
 
 - **200** `PublicKeyCredentialCreationOptionsJSON`:
-  - `rp`: `{"id": "watchy.zuxi.me", "name": "Watchy"}`
+  - `rp`: `{"id": "key.zuxi.me", "name": "Watchy"}`
   - `user`: `{"id": <handle>, "name": <username>, "displayName": <username>}`
   - `challenge`
   - `pubKeyCredParams`: ES256 (`-7`) and RS256 (`-257`)
@@ -231,7 +277,7 @@ Content-Type: application/json
   - `attestation`: `"none"`, `timeout`: `60000`
 
 ```http
-POST https://watchy.zuxi.me/api/auth/passkey/register/verify
+POST https://key.zuxi.me/api/passkey/register/verify
 Content-Type: application/json
 
 {"credential": <RegistrationResponseJSON>, "name": "iPhone"}
@@ -240,9 +286,9 @@ Content-Type: application/json
 - **200** `{"id": "…", "name": "iPhone"}`
 
 ```http
-GET    https://watchy.zuxi.me/api/auth/passkeys
-PATCH  https://watchy.zuxi.me/api/auth/passkeys/{id}   {"name": "…"}
-DELETE https://watchy.zuxi.me/api/auth/passkeys/{id}
+GET    https://key.zuxi.me/api/passkeys
+PATCH  https://key.zuxi.me/api/passkeys/{id}   {"name": "…"}
+DELETE https://key.zuxi.me/api/passkeys/{id}
 ```
 
 - `GET` **200** `[{"id", "name", "created_at", "last_used_at"}]`
@@ -250,7 +296,7 @@ DELETE https://watchy.zuxi.me/api/auth/passkeys/{id}
   `{"error": "Add a password or another passkey first."}`
 
 ```http
-POST https://watchy.zuxi.me/api/auth/password/change
+POST https://key.zuxi.me/api/password/change
 Content-Type: application/json
 
 {"current": "…", "new": "…"}
@@ -259,22 +305,22 @@ Content-Type: application/json
 - `current` is required when the account already has a password. `new` is at least 10
   characters.
 
-## Web sessions and devices
+## Sessions on key.zuxi.me and devices
 
-- The session cookie `watchy_session` (httpOnly, Secure, SameSite=Lax, 30 days, renewed on
-  use) holds the web device's token. Each request checks it against the devices table. An
-  in-process cache of up to 60 seconds is allowed, so revoking a web device or removing a user
-  ends that session within a minute.
+- The session cookie `key_session` (httpOnly, Secure, SameSite=Lax, 30 days, renewed on use)
+  lives on key.zuxi.me and is used only by the backend's own pages (`/login`, `/link`,
+  `/authorize`, `/setup`, `/account`). Each request checks it against the devices table. No
+  cache is needed: it is the same process.
 
 ```http
-POST https://watchy.zuxi.me/api/auth/signout
+POST https://key.zuxi.me/api/signout
 ```
 
 - With the cookie or `Authorization: Bearer <token>`: revokes the current device. **204**.
 
 ```http
-GET    https://watchy.zuxi.me/api/auth/devices
-DELETE https://watchy.zuxi.me/api/auth/devices/{id}
+GET    https://key.zuxi.me/api/devices
+DELETE https://key.zuxi.me/api/devices/{id}
 ```
 
 - `GET` **200** `[{"id", "kind", "name", "platform", "created_at", "last_seen_at", "current"}]`
@@ -282,7 +328,7 @@ DELETE https://watchy.zuxi.me/api/auth/devices/{id}
 
 ## App sign-in: browser handoff with PKCE
 
-For the desktop and phone app. The passkey button opens the website in the system browser,
+For the desktop and phone app. The passkey button opens key.zuxi.me in the system browser,
 the person signs in there, and the browser hands a one-time code back to the app. This
 follows OAuth's authorization code flow with PKCE (RFC 7636) for native apps (RFC 8252). It
 works on macOS, Windows, Linux, iOS and Android without signed-app passkey entitlements.
@@ -292,7 +338,7 @@ works on macOS, Windows, Linux, iOS and Android without signed-app passkey entit
 2. The app opens the system browser (ASWebAuthenticationSession on iOS and macOS, Custom Tabs
    on Android, the default browser on Windows and Linux) at:
    ```
-   https://watchy.zuxi.me/auth/app?redirect_uri=<uri>&code_challenge=<c>&code_challenge_method=S256&state=<s>&device_name=<n>&platform=<p>
+   https://key.zuxi.me/authorize?redirect_uri=<uri>&code_challenge=<c>&code_challenge_method=S256&state=<s>&device_name=<n>&platform=<p>
    ```
 3. The page shows the Split sign-in. If the browser already has a session, it asks
    "Sign in to Watchy on <device name>?" with Continue and Cancel. It never continues on its
@@ -303,7 +349,7 @@ works on macOS, Windows, Linux, iOS and Android without signed-app passkey entit
 5. The app checks `state`, then exchanges the code:
 
 ```http
-POST https://watchy.zuxi.me/api/auth/token
+POST https://key.zuxi.me/api/token
 Content-Type: application/json
 
 {"grant_type": "authorization_code", "code": "…", "code_verifier": "…",
@@ -314,6 +360,8 @@ Content-Type: application/json
 - **400** `{"error": "invalid_grant"}` for a bad, used or expired code, or a wrong verifier.
 
 Allowed `redirect_uri` values (exact match):
+- `<origin>/auth/callback` for each origin in `ALLOWED_RETURN_ORIGINS`: web clients, see
+  Website sign-in below.
 - `watchy://auth/callback`: a custom scheme the app registers on macOS, Windows, iOS and
   Android.
 - `http://127.0.0.1:<any port>/callback`: loopback, for Linux and as a desktop fallback.
@@ -326,16 +374,44 @@ Later, not in v2: native OS passkeys inside the app. They need the `webcredentia
 the app link files below, `/.well-known/assetlinks.json`, and signed builds. The fixed RP ID
 keeps that possible.
 
+## Website sign-in (watchy.zuxi.me as a client)
+
+The website uses the same handoff as the apps. It has no password form.
+
+1. The Sign in button on watchy.zuxi.me sends the browser to
+   `https://key.zuxi.me/authorize?redirect_uri=https://watchy.zuxi.me/auth/callback&code_challenge=…&code_challenge_method=S256&state=…&device_name=<browser + OS>&platform=web`.
+   The server side of watchy-web makes the verifier and keeps it with `state` in a short
+   httpOnly cookie.
+2. After the Split sign-in on key.zuxi.me, the browser returns to
+   `https://watchy.zuxi.me/auth/callback?code=…&state=…`.
+3. watchy-web's server calls `POST https://key.zuxi.me/api/token` (device kind `web`), keeps
+   the device token in its own httpOnly cookie `watchy_session` (encrypted with its
+   `SESSION_SECRET`), and never shows it to page scripts.
+4. For each request that needs stream info, watchy-web's server calls `POST /api/refresh` with
+   that token. It may cache the answer for up to 60 seconds per token. On 401 it clears the
+   cookie and sends the person to Sign in. So revoking a web device or removing a user ends
+   that web session within a minute.
+5. Sign out on the website calls `POST /api/signout` with the token, then clears the cookie.
+
+- Allowed `redirect_uri` for web clients: exactly `<origin>/auth/callback` for each origin in
+  `ALLOWED_RETURN_ORIGINS`.
+- watchy-web drops `HTV_USERS`, `HTV_SECRET` and its `/api/login` route. It keeps
+  `SESSION_SECRET` (cookie encryption) and `HTV_INTERNAL_URL` (server-side fetch of the
+  playlist, guide and channels on the Docker network: it swaps the `base` in `feeds` for
+  `HTV_INTERNAL_URL`).
+- The Figma "Watchy Web" sign-in screens (Split layout) are built as the key.zuxi.me pages.
+  watchy.zuxi.me shows only a Sign in button screen.
+
 ## TV sign-in: QR code and short code
 
 The TV shows a QR code and a short code together. Scanning the QR code opens the Watchy
-mobile app if it's installed, or otherwise `watchy.zuxi.me/link` with the code filled in.
+mobile app if it's installed, or otherwise `key.zuxi.me/link` with the code filled in.
 The website can also be opened on any device to type the code. Approval happens there with a
 passkey or password, and then the TV signs in. The flow follows OAuth's device authorization
 grant (RFC 8628).
 
 ```
-TV                          phone app or browser                watchy.zuxi.me
+TV                          phone app or browser                key.zuxi.me
 |-- POST device/start ----------------------------------------------->|
 |<------------------------------- device_code, user_code, QR link ----|
 |  shows QR + WXYZ-2345                                                |
@@ -351,7 +427,7 @@ TV                          phone app or browser                watchy.zuxi.me
 1. The TV starts a sign-in:
 
 ```http
-POST https://watchy.zuxi.me/api/auth/device/start
+POST https://key.zuxi.me/api/device/start
 Content-Type: application/json
 
 {"device": {"kind": "tv", "name": "Living room TV", "platform": "androidtv", "version": "2.1.0"}}
@@ -360,8 +436,8 @@ Content-Type: application/json
 - **200**
   ```json
   {"device_code": "<opaque>", "user_code": "WXYZ-2345",
-   "verification_uri": "https://watchy.zuxi.me/link",
-   "verification_uri_complete": "https://watchy.zuxi.me/link?code=WXYZ2345",
+   "verification_uri": "https://key.zuxi.me/link",
+   "verification_uri_complete": "https://key.zuxi.me/link?code=WXYZ2345",
    "expires_in": 600, "interval": 5}
   ```
 - **429** rate limited.
@@ -370,22 +446,22 @@ Content-Type: application/json
    I), shown as `XXXX-XXXX`. Case and the dash are ignored when it's typed.
 
 2. The TV screen shows the QR code (it encodes `verification_uri_complete`), the short code in
-   large type, and "Or go to watchy.zuxi.me/link and enter the code". When the code expires,
+   large type, and "Or go to key.zuxi.me/link and enter the code". When the code expires,
    the TV gets a new one by itself. A secondary button, "Use password instead", opens an
    on-screen keyboard form that uses password sign-in with `device`.
 3. Approval, in one of two places:
    - **Mobile app installed:** the QR link opens the app (iOS universal link, Android verified
      app link). The app signs the person in first if needed (Split screen: passkey handoff or
      password), then shows the approve screen.
-   - **No app, or any browser:** `/link` on watchy.zuxi.me, with the code filled in from the QR
+   - **No app, or any browser:** `/link` on key.zuxi.me, with the code filled in from the QR
      or typed. The person signs in (Split layout) if they aren't already.
 4. The approve screen has the same wording in the app and on the web: "Approve sign-in on
    <device name> (<platform>)?", the warning "Only approve if this code is on your TV right
-   now.", and the buttons Approve and Deny. It uses the session cookie on the web and
+   now.", and the buttons Approve and Deny. It uses the key.zuxi.me session cookie in the browser and
    `Authorization: Bearer <device token>` in the app:
 
 ```http
-GET https://watchy.zuxi.me/api/auth/device/lookup?user_code=WXYZ2345
+GET https://key.zuxi.me/api/device/lookup?user_code=WXYZ2345
 ```
 
 - **200** `{"name": "Living room TV", "platform": "androidtv", "expires_in": 512}`
@@ -394,7 +470,7 @@ GET https://watchy.zuxi.me/api/auth/device/lookup?user_code=WXYZ2345
 - Failed lookups count toward the rate limit.
 
 ```http
-POST https://watchy.zuxi.me/api/auth/device/approve
+POST https://key.zuxi.me/api/device/approve
 Content-Type: application/json
 
 {"user_code": "WXYZ2345", "approve": true}
@@ -406,7 +482,7 @@ Content-Type: application/json
 5. The TV polls every `interval` seconds:
 
 ```http
-POST https://watchy.zuxi.me/api/auth/device/poll
+POST https://key.zuxi.me/api/device/poll
 Content-Type: application/json
 
 {"device_code": "<opaque>"}
@@ -425,7 +501,7 @@ failures per IP per 15 minutes.
 
 So that scanning the TV's QR code opens the Watchy mobile app when it's installed.
 
-watchy-web serves both files without sign-in, with `Content-Type: application/json`:
+The key backend serves both files without sign-in, with `Content-Type: application/json`:
 
 `/.well-known/apple-app-site-association`
 
@@ -464,15 +540,15 @@ watchy-web serves both files without sign-in, with `Content-Type: application/js
 ]
 ```
 
-- Only `/link` is claimed, so `/auth/app` and every other page keep opening in the browser.
+- Only `/link` is claimed, so `/authorize` and every other page keep opening in the browser.
   `webcredentials` and `get_login_creds` are there so native passkeys in the app stay
   possible later.
-- The values come from watchy-web's env: `APPLE_APP_IDS`, `ANDROID_PACKAGE`,
+- The values come from the backend's env: `APPLE_APP_IDS`, `ANDROID_PACKAGE`,
   `ANDROID_CERT_SHA256` (comma-separated lists). When they're empty, the file isn't served.
-- **iOS app:** the Associated Domains entitlement with `applinks:watchy.zuxi.me` (and
-  `webcredentials:watchy.zuxi.me`). It handles the incoming URL and reads `code`.
+- **iOS app:** the Associated Domains entitlement with `applinks:key.zuxi.me` (and
+  `webcredentials:key.zuxi.me`). It handles the incoming URL and reads `code`.
 - **Android app:** an intent filter with `android:autoVerify="true"`, scheme `https`, host
-  `watchy.zuxi.me`, path prefix `/link`. The release signing certificate's fingerprint must
+  `key.zuxi.me`, path prefix `/link`. The release signing certificate's fingerprint must
   match `assetlinks.json`.
 - If the app can't handle the link (an old version, or the person cancels signing in), it
   opens the same URL in the browser, so the web `/link` flow still works.
@@ -488,7 +564,7 @@ watchy-web serves both files without sign-in, with `Content-Type: application/js
   password.
 
 ```http
-POST https://watchy.zuxi.me/api/auth/refresh
+POST https://key.zuxi.me/api/refresh
 Authorization: Bearer wdt_…
 Content-Type: application/json
 
@@ -496,7 +572,13 @@ Content-Type: application/json
 ```
 
 - The body is optional; send `device` to update the name or version.
-- **200** `{"base": "https://tv.zuxi.me", "secret": "<SECRET>", "username": "alice"}`
+- **200**
+  ```json
+  {"base": "https://tv.zuxi.me", "secret": "<SECRET>", "username": "alice",
+   "feeds": {"playlist": "https://tv.zuxi.me/<SECRET>/playlist.m3u",
+             "guide": "https://tv.zuxi.me/<SECRET>/guide.xml",
+             "channels": "https://tv.zuxi.me/<SECRET>/channels.json"}}
+  ```
 - **401**: sign out. The token was revoked or expired, or the user was removed.
 - A network error or a 5xx: keep using the saved `base` and `secret`, as in v1.
 
@@ -504,7 +586,7 @@ Apps call `refresh` on every launch and when the stream host answers 401, 403 or
 exactly where v1 apps sent the password again.
 
 ```http
-POST https://watchy.zuxi.me/api/auth/signout
+POST https://key.zuxi.me/api/signout
 Authorization: Bearer wdt_…
 ```
 
@@ -512,26 +594,29 @@ Authorization: Bearer wdt_…
 
 ## App defaults and upgrade path
 
-- New build setting **`AUTH_ORIGIN`**, default `https://watchy.zuxi.me`. Every route is
+- New build setting **`AUTH_ORIGIN`**, default `https://key.zuxi.me`. Every route is
   `AUTH_ORIGIN` plus the path above.
-- **`AUTH_URL`** (v1 call only) defaults to `https://watchy.zuxi.me/api/auth/key`.
+- **`AUTH_URL`** (v1 call only) defaults to `https://key.zuxi.me/auth/key`.
 - Apps use `base` from the response and stop working it out from `AUTH_URL`. The old
-  `split('/auth/')` fallback would give `https://watchy.zuxi.me/api`, which is wrong.
+  `split('/auth/')` fallback would now give `https://key.zuxi.me`, which is the auth host,
+  not the stream host, so apps must use `base` from the response. Apps prefer `feeds` when
+  it is present.
 - **Upgrading in place:** an app that finds a v1 saved password calls password sign-in once
   with `device`, saves the token, and deletes the password. No sign-in screen is shown.
 
 ## Migration order
 
-1. **watchy-web:** account store, admin CLI, `HTV_USERS` import, the `/api/auth/key` shim,
-   and the password, `refresh`, `signout`, `token` and `device/*` routes.
-   **Stream host:** reverse-proxy `tv.zuxi.me/auth/*` to watchy-web, import the v1 users,
-   and retire the v1 auth service.
-2. **watchy-web:** the passkey ceremony, the Split `/login` page, `/link`, `/auth/app`,
-   `/setup`, Settings > Security (passkeys, password, devices) and the `/.well-known/` files.
-3. **Apps:** watchy-app, then watchy-tv (Android, then Tizen) move to v2 with the in-place
+1. **Key backend** in `server/`: the store, admin CLI, `HTV_USERS` import, `/auth/key`, and the
+   password, `refresh`, `signout`, `token` and `device/*` routes, plus the image and compose
+   file. **Stream host:** run the `key` service, route key.zuxi.me to it, forward
+   `tv.zuxi.me/auth/*` to it, import the v1 users, and retire the v1 auth service.
+2. **Key backend:** passkeys, the Split pages `/login`, `/link`, `/authorize`, `/setup` and
+   `/account`, and the `/.well-known/` files.
+3. **watchy-web** becomes a client (handoff, token cookie, refresh, sign out) and removes
+   `HTV_USERS`, `HTV_SECRET` and `/api/login`.
+4. **Apps:** watchy-app, then watchy-tv (Android, then Tizen) move to v2 with the in-place
    upgrade.
-4. When `auth.legacy` log lines stop, remove `/api/auth/key` and the `tv.zuxi.me/auth` proxy
-   route.
+5. When `auth.legacy` log lines stop, remove `/auth/key` and the `tv.zuxi.me/auth` forward.
 
 ## Security rules
 
@@ -554,77 +639,91 @@ Authorization: Bearer wdt_…
 
 For the sign-in designs in the Watchy Web, Watchy App and Watchy TV Figma files.
 
-- **Web `/login`:** main button "Sign in with a passkey", a divider "or", then the username and
+- **key.zuxi.me `/login`** (used by the website, the app handoff and `/link`): main button "Sign in with a passkey", a divider "or", then the username and
   password form with the button "Sign in". The username input has
   `autocomplete="username webauthn"` so the browser can offer passkeys in autofill. Errors
   show in a `role="alert"` line, with the same messages as the API.
-- **After a password sign-in on the web,** offer once: "Add a passkey for faster sign-in", with
+- **watchy.zuxi.me:** a signed-out screen with the Watchy wordmark and one Sign in button.
+- **After a password sign-in on key.zuxi.me,** offer once: "Add a passkey for faster sign-in", with
   Add and Not now.
 - **App:** the same Split screen. The passkey button starts the browser handoff, and the screen
   shows "Finish signing in in your browser" with Cancel while it waits.
 - **Mobile app:** an approve screen opened by the `/link` universal link or app link: device
   name, platform, the warning, Approve and Deny.
 - **TV:** the main panel "Sign in with your phone" shows the QR code and the short code side by
-  side, with "Or go to watchy.zuxi.me/link and enter the code". The secondary button is
+  side, with "Or go to key.zuxi.me/link and enter the code". The secondary button is
   "Use password instead". The code panel isn't focusable. Focus starts on "Use password
   instead" only when it's the only control.
-- **Settings > Security on the web:** Passkeys (add, rename, remove), Password (set or change),
-  Devices (list, Sign out). Apps and TVs have Settings > Sign out only.
+- **`/account` on key.zuxi.me:** Passkeys (add, rename, remove), Password (set or change),
+  Devices (list, Sign out). The website links to it from its settings. Apps and TVs have
+  Settings > Sign out; phone and desktop apps also have a "Manage account" link that opens
+  key.zuxi.me/account.
 
 ## Follow-ups
 
-- FOLLOW-UP watchy-web: account store (SQLite on a volume, `WATCHY_DB`), admin CLI,
-  `HTV_USERS` import, every `/api/auth/*` route above, revocable sessions in `proxy.ts`, the
-  pages `/login` (Split), `/link`, `/auth/app`, `/setup` and Settings > Security; env
-  `WEBAUTHN_RP_ID=watchy.zuxi.me` and `WEBAUTHN_ORIGIN=https://watchy.zuxi.me`; a Docker volume
-  in the compose example; serve `/.well-known/apple-app-site-association` and
-  `/.well-known/assetlinks.json` from `APPLE_APP_IDS`, `ANDROID_PACKAGE` and
-  `ANDROID_CERT_SHA256` (public, outside the auth gate).
-- FOLLOW-UP watchy-app: `AUTH_ORIGIN`; the `/link` approve screen opened by universal links
-  (Associated Domains `applinks:watchy.zuxi.me`) and Android verified app links (an
-  `autoVerify` intent filter for `https://watchy.zuxi.me/link`), with the lookup and approve
-  calls and the browser fallback; the token in `flutter_secure_storage`; the browser handoff
-  with the `watchy://` scheme (macOS, Windows, iOS, Android) and loopback on Linux; the Split
-  sign-in screen; the password fallback with `device`; refresh on launch; sign out revokes;
-  the in-place upgrade from a saved password; stop working out `base` from `AUTH_URL`.
+- FOLLOW-UP watchy (this repo): build the key backend in `server/` per this contract, the
+  `key.yml` image workflow and `server/compose.yaml`. Update this repo's CLAUDE.md and
+  AGENTS.md now that it holds code.
+- FOLLOW-UP watchy-web: become a client. The Sign in button goes to key.zuxi.me/authorize with
+  PKCE, `/auth/callback` exchanges the code, the token lives in the encrypted
+  `watchy_session` cookie, `/api/refresh` gives stream info (60 s cache), sign out calls
+  `/api/signout`, and settings link to key.zuxi.me/account. Remove `HTV_USERS`, `HTV_SECRET`,
+  `/api/login` and bcrypt. `proxy.ts` PUBLIC gets `/auth/callback`.
+- FOLLOW-UP watchy-app: `AUTH_ORIGIN=https://key.zuxi.me`; the `/link` approve screen opened by
+  universal links (Associated Domains `applinks:key.zuxi.me`, `webcredentials:key.zuxi.me`)
+  and Android verified app links (an `autoVerify` intent filter for
+  `https://key.zuxi.me/link`), with the lookup and approve calls and the browser fallback;
+  the token in `flutter_secure_storage`; the browser handoff with the `watchy://` scheme
+  (macOS, Windows, iOS, Android) and loopback on Linux; the Split sign-in screen; the password
+  fallback with `device`; refresh on launch; sign out revokes; the in-place upgrade from a
+  saved password; use `feeds`; stop working out `base` from `AUTH_URL`; a "Manage account"
+  link.
 - FOLLOW-UP watchy-tv (android): the QR and short code screen, polling, the password fallback,
-  the token in EncryptedSharedPreferences / Keystore, refresh, sign out, the in-place upgrade.
+  the token in EncryptedSharedPreferences / Keystore, refresh, sign out, the in-place upgrade,
+  origin key.zuxi.me, use `feeds`.
 - FOLLOW-UP watchy-tv (tizen): the same in ES5 (the QR code drawn with a small ES5 QR
-  library), the token in `localStorage`, the in-place upgrade.
-- Stream host (Marcus, no repo): reverse-proxy `tv.zuxi.me/auth/*` to watchy-web, export the
-  v1 users, keep `HTV_SECRET` in one compose `.env` shared by the stream server and
-  watchy-web, then retire the v1 auth service.
+  library), the token in `localStorage`, the in-place upgrade, origin key.zuxi.me, use
+  `feeds`.
+- Stream host (Marcus, no repo): add the `key` service from `server/compose.yaml` to the stack
+  with the shared `.env` (`HTV_SECRET`, `HTV_BASE_URL`); DNS for key.zuxi.me; reverse proxy
+  `key.zuxi.me` to `http://key:8790`; reverse proxy `tv.zuxi.me/auth/*` to
+  `http://key:8790/auth/*` until old builds are gone; run `import-htv-users` and import the
+  v1 users; retire the v1 auth service. watchy-web no longer needs `HTV_SECRET` or
+  `HTV_USERS` once its follow-up ships.
 
 ## Done when
 
 ```bash
 # v1 shim still works
-curl -s -X POST https://watchy.zuxi.me/api/auth/key -H 'Content-Type: application/json' \
+curl -s -X POST https://key.zuxi.me/auth/key -H 'Content-Type: application/json' \
   -d '{"username":"<test user>","password":"<their password>"}'
 # -> {"base":"https://tv.zuxi.me","secret":"…"}
-curl -s -o /dev/null -w '%{http_code}\n' -X POST https://watchy.zuxi.me/api/auth/key \
+curl -s -o /dev/null -w '%{http_code}\n' -X POST https://key.zuxi.me/auth/key \
   -H 'Content-Type: application/json' -d '{"username":"x","password":"y"}'
 # -> 401
 
 # password sign-in with a device returns a token
-curl -s -X POST https://watchy.zuxi.me/api/auth/password -H 'Content-Type: application/json' \
+curl -s -X POST https://key.zuxi.me/api/password -H 'Content-Type: application/json' \
   -d '{"username":"<test user>","password":"<their password>","device":{"kind":"app","name":"curl","platform":"linux","version":"0"}}'
 # -> {"token":"wdt_…","device_id":"dev_…","username":"…","base":"https://tv.zuxi.me","secret":"…"}
 
 # refresh works, then stops after sign out
-curl -s -o /dev/null -w '%{http_code}\n' -X POST https://watchy.zuxi.me/api/auth/refresh -H 'Authorization: Bearer <token>'
+curl -s -o /dev/null -w '%{http_code}\n' -X POST https://key.zuxi.me/api/refresh -H 'Authorization: Bearer <token>'
 # -> 200
-curl -s -o /dev/null -w '%{http_code}\n' -X POST https://watchy.zuxi.me/api/auth/signout -H 'Authorization: Bearer <token>'
+curl -s -o /dev/null -w '%{http_code}\n' -X POST https://key.zuxi.me/api/signout -H 'Authorization: Bearer <token>'
 # -> 204
-curl -s -o /dev/null -w '%{http_code}\n' -X POST https://watchy.zuxi.me/api/auth/refresh -H 'Authorization: Bearer <token>'
+curl -s -o /dev/null -w '%{http_code}\n' -X POST https://key.zuxi.me/api/refresh -H 'Authorization: Bearer <token>'
 # -> 401
 
 # TV sign-in starts
-curl -s -X POST https://watchy.zuxi.me/api/auth/device/start -H 'Content-Type: application/json' \
+curl -s -X POST https://key.zuxi.me/api/device/start -H 'Content-Type: application/json' \
   -d '{"device":{"kind":"tv","name":"curl","platform":"androidtv","version":"0"}}'
 # -> {"device_code":"…","user_code":"XXXX-XXXX",…}
 
+# the stream host forwards the legacy health check
+curl -s https://tv.zuxi.me/auth/health  # -> {"ok":true} (forwarded)
+
 # app link file is served
-curl -s https://watchy.zuxi.me/.well-known/apple-app-site-association
+curl -s https://key.zuxi.me/.well-known/apple-app-site-association
 # -> JSON with applinks.details[0].components
 ```
