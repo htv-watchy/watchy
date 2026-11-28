@@ -1,4 +1,4 @@
-Agents: color-designer, type-designer, a11y-designer, design-reviewer, token-exporter, docs-writer. Small mode: every work order says `Commit: no`.
+Agents: color-designer, type-designer, a11y-designer, design-reviewer, token-exporter, docs-writer. Small mode: every work order says `Commit: no`; the PM commits, pushes and merges.
 
 ## Who owns what
 | Work | Agent | Writes |

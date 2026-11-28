@@ -1,0 +1,744 @@
+{
+  "$description": "Watchy foundations exported from the Watchy Figma file (key p5OUFkxEnG3T8aSXC7Gpf9, page Foundations). Dark is the default mode and the only TV mode; Light is the second mode. Role values alias primitive.* by reference; $extensions.watchy carries the resolved hex and the code names per app. The focus group holds the Focus collection (modes tv and standard).",
+  "color": {
+    "dark": {
+      "accent": {
+        "$description": "Brand ice blue: primary action (web, app), links, selected bar. TV: focus fill for text controls and the primary button, with on-accent content.",
+        "$extensions": {
+          "watchy": {
+            "android": "@color/accent",
+            "flutter": "accent",
+            "hex": "#5AB4FF",
+            "tizen": "var(--accent)",
+            "web": "var(--accent)"
+          }
+        },
+        "$type": "color",
+        "$value": "{primitive.ice.400}"
+      },
+      "accent-dim": {
+        "$description": "Quiet accent: current-time guide cell, secondary button, and the resting TV primary button.",
+        "$extensions": {
+          "watchy": {
+            "android": "@color/accent_dim",
+            "flutter": "accentDim",
+            "hex": "#173A5E",
+            "tizen": "var(--accent-dim)",
+            "web": "var(--accent-dim)"
+          }
+        },
+        "$type": "color",
+        "$value": "{primitive.ice.900}"
+      },
+      "bg": {
+        "$description": "Page and screen background",
+        "$extensions": {
+          "watchy": {
+            "android": "@color/bg",
+            "flutter": "bg",
+            "hex": "#0A0F16",
+            "tizen": "var(--bg)",
+            "web": "var(--bg)"
+          }
+        },
+        "$type": "color",
+        "$value": "{primitive.gray.950}"
+      },
+      "error": {
+        "$description": "Error text, icons and field borders. Same red as live in Dark, deeper in Light so it passes on every surface.",
+        "$extensions": {
+          "watchy": {
+            "android": "@color/error",
+            "flutter": "error",
+            "hex": "#FF4D5E",
+            "tizen": "var(--error)",
+            "web": "var(--error)"
+          }
+        },
+        "$type": "color",
+        "$value": "{primitive.red.400}"
+      },
+      "focus": {
+        "$description": "Focus ring, outside the element with a gap (see Focus collection for width, gap and zoom). TV: game tiles. Web and app: every keyboard focus. Never against an accent fill.",
+        "$extensions": {
+          "watchy": {
+            "android": "@color/focus",
+            "flutter": "focus",
+            "hex": "#EEF4FA",
+            "tizen": "var(--focus)",
+            "web": "var(--focus)"
+          }
+        },
+        "$type": "color",
+        "$value": "{primitive.gray.50}"
+      },
+      "live": {
+        "$description": "Live badge and live dot only. Use error for errors.",
+        "$extensions": {
+          "watchy": {
+            "android": "@color/live",
+            "flutter": "live",
+            "hex": "#FF4D5E",
+            "tizen": "var(--live)",
+            "web": "var(--live)"
+          }
+        },
+        "$type": "color",
+        "$value": "{primitive.red.400}"
+      },
+      "on-accent": {
+        "$description": "Text and icons on accent fills",
+        "$extensions": {
+          "watchy": {
+            "android": "@color/on_accent",
+            "flutter": "onAccent",
+            "hex": "#04111F",
+            "tizen": "var(--on-accent)",
+            "web": "var(--on-accent)"
+          }
+        },
+        "$type": "color",
+        "$value": "{primitive.ice.975}"
+      },
+      "on-live": {
+        "$description": "Text on the live badge",
+        "$extensions": {
+          "watchy": {
+            "android": "@color/on_live",
+            "flutter": "onLive",
+            "hex": "#0A0F16",
+            "tizen": "var(--on-live)",
+            "web": "var(--on-live)"
+          }
+        },
+        "$type": "color",
+        "$value": "{primitive.gray.950}"
+      },
+      "on-soon": {
+        "$description": "Text on the soon badge",
+        "$extensions": {
+          "watchy": {
+            "android": "@color/on_soon",
+            "flutter": "onSoon",
+            "hex": "#0A0F16",
+            "tizen": "var(--on-soon)",
+            "web": "var(--on-soon)"
+          }
+        },
+        "$type": "color",
+        "$value": "{primitive.gray.950}"
+      },
+      "scrim": {
+        "$description": "Overlay on video and artwork (gray/950 at 60%). Player and anything over video always uses Dark mode, where text on the scrim measures 4.56:1 even over white.",
+        "$extensions": {
+          "watchy": {
+            "android": "@color/scrim",
+            "flutter": "scrim",
+            "hex": "#0A0F1699",
+            "tizen": "var(--scrim)",
+            "web": "var(--scrim)"
+          }
+        },
+        "$type": "color",
+        "$value": "{primitive.gray.950-a60}"
+      },
+      "soon": {
+        "$description": "Starting-soon badge",
+        "$extensions": {
+          "watchy": {
+            "android": "@color/soon",
+            "flutter": "soon",
+            "hex": "#FFB547",
+            "tizen": "var(--soon)",
+            "web": "var(--soon)"
+          }
+        },
+        "$type": "color",
+        "$value": "{primitive.amber.400}"
+      },
+      "stroke": {
+        "$description": "Decorative borders and dividers (not for inputs)",
+        "$extensions": {
+          "watchy": {
+            "android": "@color/stroke",
+            "flutter": "stroke",
+            "hex": "#2B3748",
+            "tizen": "var(--stroke)",
+            "web": "var(--stroke)"
+          }
+        },
+        "$type": "color",
+        "$value": "{primitive.gray.800}"
+      },
+      "stroke-strong": {
+        "$description": "Input and control borders, 3:1 on surface",
+        "$extensions": {
+          "watchy": {
+            "android": "@color/stroke_strong",
+            "flutter": "strokeStrong",
+            "hex": "#6B7A8E",
+            "tizen": "var(--stroke-strong)",
+            "web": "var(--stroke-strong)"
+          }
+        },
+        "$type": "color",
+        "$value": "{primitive.gray.500}"
+      },
+      "surface": {
+        "$description": "Cards, tiles, panels",
+        "$extensions": {
+          "watchy": {
+            "android": "@color/surface",
+            "flutter": "surface",
+            "hex": "#121A24",
+            "tizen": "var(--surface)",
+            "web": "var(--surface)"
+          }
+        },
+        "$type": "color",
+        "$value": "{primitive.gray.900}"
+      },
+      "surface-hi": {
+        "$description": "Raised surface: selected tab, chip or menu item (with the accent bar), menus, feed chips.",
+        "$extensions": {
+          "watchy": {
+            "android": "@color/surface_hi",
+            "flutter": "surfaceHi",
+            "hex": "#1B2533",
+            "tizen": "var(--surface-hi)",
+            "web": "var(--surface-hi)"
+          }
+        },
+        "$type": "color",
+        "$value": "{primitive.gray.850}"
+      },
+      "text": {
+        "$description": "Primary text and icons",
+        "$extensions": {
+          "watchy": {
+            "android": "@color/text",
+            "flutter": "text",
+            "hex": "#EEF4FA",
+            "tizen": "var(--text)",
+            "web": "var(--text)"
+          }
+        },
+        "$type": "color",
+        "$value": "{primitive.gray.50}"
+      },
+      "text-dim": {
+        "$description": "Secondary text: meta, period, clock",
+        "$extensions": {
+          "watchy": {
+            "android": "@color/text_dim",
+            "flutter": "dim",
+            "hex": "#A3B1C2",
+            "tizen": "var(--text-dim)",
+            "web": "var(--text-dim)"
+          }
+        },
+        "$type": "color",
+        "$value": "{primitive.gray.300}"
+      },
+      "text-faint": {
+        "$description": "Tertiary text: counts, section labels. Passes 4.5:1 on bg, surface and surface-hi; not on accent-dim or accent.",
+        "$extensions": {
+          "watchy": {
+            "android": "@color/text_faint",
+            "flutter": "faint",
+            "hex": "#8391A3",
+            "tizen": "var(--text-faint)",
+            "web": "var(--text-faint)"
+          }
+        },
+        "$type": "color",
+        "$value": "{primitive.gray.400}"
+      }
+    },
+    "light": {
+      "accent": {
+        "$description": "Brand ice blue: primary action (web, app), links, selected bar. TV: focus fill for text controls and the primary button, with on-accent content.",
+        "$extensions": {
+          "watchy": {
+            "android": "@color/accent",
+            "flutter": "accent",
+            "hex": "#0B6BC4",
+            "tizen": "var(--accent)",
+            "web": "var(--accent)"
+          }
+        },
+        "$type": "color",
+        "$value": "{primitive.ice.600}"
+      },
+      "accent-dim": {
+        "$description": "Quiet accent: current-time guide cell, secondary button, and the resting TV primary button.",
+        "$extensions": {
+          "watchy": {
+            "android": "@color/accent_dim",
+            "flutter": "accentDim",
+            "hex": "#D8E9FA",
+            "tizen": "var(--accent-dim)",
+            "web": "var(--accent-dim)"
+          }
+        },
+        "$type": "color",
+        "$value": "{primitive.ice.100}"
+      },
+      "bg": {
+        "$description": "Page and screen background",
+        "$extensions": {
+          "watchy": {
+            "android": "@color/bg",
+            "flutter": "bg",
+            "hex": "#F4F7FA",
+            "tizen": "var(--bg)",
+            "web": "var(--bg)"
+          }
+        },
+        "$type": "color",
+        "$value": "{primitive.gray.25}"
+      },
+      "error": {
+        "$description": "Error text, icons and field borders. Same red as live in Dark, deeper in Light so it passes on every surface.",
+        "$extensions": {
+          "watchy": {
+            "android": "@color/error",
+            "flutter": "error",
+            "hex": "#B81F2D",
+            "tizen": "var(--error)",
+            "web": "var(--error)"
+          }
+        },
+        "$type": "color",
+        "$value": "{primitive.red.700}"
+      },
+      "focus": {
+        "$description": "Focus ring, outside the element with a gap (see Focus collection for width, gap and zoom). TV: game tiles. Web and app: every keyboard focus. Never against an accent fill.",
+        "$extensions": {
+          "watchy": {
+            "android": "@color/focus",
+            "flutter": "focus",
+            "hex": "#0A0F16",
+            "tizen": "var(--focus)",
+            "web": "var(--focus)"
+          }
+        },
+        "$type": "color",
+        "$value": "{primitive.gray.950}"
+      },
+      "live": {
+        "$description": "Live badge and live dot only. Use error for errors.",
+        "$extensions": {
+          "watchy": {
+            "android": "@color/live",
+            "flutter": "live",
+            "hex": "#D42A3C",
+            "tizen": "var(--live)",
+            "web": "var(--live)"
+          }
+        },
+        "$type": "color",
+        "$value": "{primitive.red.600}"
+      },
+      "on-accent": {
+        "$description": "Text and icons on accent fills",
+        "$extensions": {
+          "watchy": {
+            "android": "@color/on_accent",
+            "flutter": "onAccent",
+            "hex": "#FFFFFF",
+            "tizen": "var(--on-accent)",
+            "web": "var(--on-accent)"
+          }
+        },
+        "$type": "color",
+        "$value": "{primitive.gray.0}"
+      },
+      "on-live": {
+        "$description": "Text on the live badge",
+        "$extensions": {
+          "watchy": {
+            "android": "@color/on_live",
+            "flutter": "onLive",
+            "hex": "#FFFFFF",
+            "tizen": "var(--on-live)",
+            "web": "var(--on-live)"
+          }
+        },
+        "$type": "color",
+        "$value": "{primitive.gray.0}"
+      },
+      "on-soon": {
+        "$description": "Text on the soon badge",
+        "$extensions": {
+          "watchy": {
+            "android": "@color/on_soon",
+            "flutter": "onSoon",
+            "hex": "#0A0F16",
+            "tizen": "var(--on-soon)",
+            "web": "var(--on-soon)"
+          }
+        },
+        "$type": "color",
+        "$value": "{primitive.gray.950}"
+      },
+      "scrim": {
+        "$description": "Overlay on video and artwork (gray/950 at 60%). Player and anything over video always uses Dark mode, where text on the scrim measures 4.56:1 even over white.",
+        "$extensions": {
+          "watchy": {
+            "android": "@color/scrim",
+            "flutter": "scrim",
+            "hex": "#0A0F1699",
+            "tizen": "var(--scrim)",
+            "web": "var(--scrim)"
+          }
+        },
+        "$type": "color",
+        "$value": "{primitive.gray.950-a60}"
+      },
+      "soon": {
+        "$description": "Starting-soon badge",
+        "$extensions": {
+          "watchy": {
+            "android": "@color/soon",
+            "flutter": "soon",
+            "hex": "#FFB547",
+            "tizen": "var(--soon)",
+            "web": "var(--soon)"
+          }
+        },
+        "$type": "color",
+        "$value": "{primitive.amber.400}"
+      },
+      "stroke": {
+        "$description": "Decorative borders and dividers (not for inputs)",
+        "$extensions": {
+          "watchy": {
+            "android": "@color/stroke",
+            "flutter": "stroke",
+            "hex": "#D3DBE5",
+            "tizen": "var(--stroke)",
+            "web": "var(--stroke)"
+          }
+        },
+        "$type": "color",
+        "$value": "{primitive.gray.200}"
+      },
+      "stroke-strong": {
+        "$description": "Input and control borders, 3:1 on surface",
+        "$extensions": {
+          "watchy": {
+            "android": "@color/stroke_strong",
+            "flutter": "strokeStrong",
+            "hex": "#7A889B",
+            "tizen": "var(--stroke-strong)",
+            "web": "var(--stroke-strong)"
+          }
+        },
+        "$type": "color",
+        "$value": "{primitive.gray.450}"
+      },
+      "surface": {
+        "$description": "Cards, tiles, panels",
+        "$extensions": {
+          "watchy": {
+            "android": "@color/surface",
+            "flutter": "surface",
+            "hex": "#FFFFFF",
+            "tizen": "var(--surface)",
+            "web": "var(--surface)"
+          }
+        },
+        "$type": "color",
+        "$value": "{primitive.gray.0}"
+      },
+      "surface-hi": {
+        "$description": "Raised surface: selected tab, chip or menu item (with the accent bar), menus, feed chips.",
+        "$extensions": {
+          "watchy": {
+            "android": "@color/surface_hi",
+            "flutter": "surfaceHi",
+            "hex": "#E8EDF3",
+            "tizen": "var(--surface-hi)",
+            "web": "var(--surface-hi)"
+          }
+        },
+        "$type": "color",
+        "$value": "{primitive.gray.100}"
+      },
+      "text": {
+        "$description": "Primary text and icons",
+        "$extensions": {
+          "watchy": {
+            "android": "@color/text",
+            "flutter": "text",
+            "hex": "#0A0F16",
+            "tizen": "var(--text)",
+            "web": "var(--text)"
+          }
+        },
+        "$type": "color",
+        "$value": "{primitive.gray.950}"
+      },
+      "text-dim": {
+        "$description": "Secondary text: meta, period, clock",
+        "$extensions": {
+          "watchy": {
+            "android": "@color/text_dim",
+            "flutter": "dim",
+            "hex": "#3F4C5E",
+            "tizen": "var(--text-dim)",
+            "web": "var(--text-dim)"
+          }
+        },
+        "$type": "color",
+        "$value": "{primitive.gray.700}"
+      },
+      "text-faint": {
+        "$description": "Tertiary text: counts, section labels. Passes 4.5:1 on bg, surface and surface-hi; not on accent-dim or accent.",
+        "$extensions": {
+          "watchy": {
+            "android": "@color/text_faint",
+            "flutter": "faint",
+            "hex": "#566376",
+            "tizen": "var(--text-faint)",
+            "web": "var(--text-faint)"
+          }
+        },
+        "$type": "color",
+        "$value": "{primitive.gray.600}"
+      }
+    }
+  },
+  "focus": {
+    "standard": {
+      "focus-gap": {
+        "$description": "Space between the element edge and the ring, in px.",
+        "$extensions": {
+          "watchy": {
+            "android": "@dimen/focus_gap",
+            "flutter": "focusGap",
+            "tizen": "var(--focus-gap)",
+            "web": "var(--focus-gap)"
+          }
+        },
+        "$type": "dimension",
+        "$value": {
+          "unit": "px",
+          "value": 2
+        }
+      },
+      "focus-ring-width": {
+        "$description": "Focus ring thickness in px. TV at 3 m: 6. Web, desktop, phone: 2.",
+        "$extensions": {
+          "watchy": {
+            "android": "@dimen/focus_ring_width",
+            "flutter": "focusRingWidth",
+            "tizen": "var(--focus-ring-width)",
+            "web": "var(--focus-ring-width)"
+          }
+        },
+        "$type": "dimension",
+        "$value": {
+          "unit": "px",
+          "value": 2
+        }
+      },
+      "focus-scale": {
+        "$description": "Zoom on focus. TV tiles only: 1.04. Web and app: none.",
+        "$extensions": {
+          "watchy": {
+            "android": "@dimen/focus_scale",
+            "flutter": "focusScale",
+            "tizen": "var(--focus-scale)",
+            "web": "var(--focus-scale)"
+          }
+        },
+        "$type": "number",
+        "$value": 1
+      }
+    },
+    "tv": {
+      "focus-gap": {
+        "$description": "Space between the element edge and the ring, in px.",
+        "$extensions": {
+          "watchy": {
+            "android": "@dimen/focus_gap",
+            "flutter": "focusGap",
+            "tizen": "var(--focus-gap)",
+            "web": "var(--focus-gap)"
+          }
+        },
+        "$type": "dimension",
+        "$value": {
+          "unit": "px",
+          "value": 6
+        }
+      },
+      "focus-ring-width": {
+        "$description": "Focus ring thickness in px. TV at 3 m: 6. Web, desktop, phone: 2.",
+        "$extensions": {
+          "watchy": {
+            "android": "@dimen/focus_ring_width",
+            "flutter": "focusRingWidth",
+            "tizen": "var(--focus-ring-width)",
+            "web": "var(--focus-ring-width)"
+          }
+        },
+        "$type": "dimension",
+        "$value": {
+          "unit": "px",
+          "value": 6
+        }
+      },
+      "focus-scale": {
+        "$description": "Zoom on focus. TV tiles only: 1.04. Web and app: none.",
+        "$extensions": {
+          "watchy": {
+            "android": "@dimen/focus_scale",
+            "flutter": "focusScale",
+            "tizen": "var(--focus-scale)",
+            "web": "var(--focus-scale)"
+          }
+        },
+        "$type": "number",
+        "$value": 1.04
+      }
+    }
+  },
+  "primitive": {
+    "amber": {
+      "400": {
+        "$description": "Primitive palette step amber/400",
+        "$type": "color",
+        "$value": "#FFB547"
+      }
+    },
+    "gray": {
+      "0": {
+        "$description": "Primitive palette step gray/0",
+        "$type": "color",
+        "$value": "#FFFFFF"
+      },
+      "100": {
+        "$description": "Primitive palette step gray/100",
+        "$type": "color",
+        "$value": "#E8EDF3"
+      },
+      "200": {
+        "$description": "Primitive palette step gray/200",
+        "$type": "color",
+        "$value": "#D3DBE5"
+      },
+      "25": {
+        "$description": "Primitive palette step gray/25",
+        "$type": "color",
+        "$value": "#F4F7FA"
+      },
+      "300": {
+        "$description": "Primitive palette step gray/300",
+        "$type": "color",
+        "$value": "#A3B1C2"
+      },
+      "400": {
+        "$description": "Primitive palette step gray/400",
+        "$type": "color",
+        "$value": "#8391A3"
+      },
+      "450": {
+        "$description": "Primitive palette step gray/450",
+        "$type": "color",
+        "$value": "#7A889B"
+      },
+      "50": {
+        "$description": "Primitive palette step gray/50",
+        "$type": "color",
+        "$value": "#EEF4FA"
+      },
+      "500": {
+        "$description": "Primitive palette step gray/500",
+        "$type": "color",
+        "$value": "#6B7A8E"
+      },
+      "600": {
+        "$description": "Primitive palette step gray/600",
+        "$type": "color",
+        "$value": "#566376"
+      },
+      "700": {
+        "$description": "Primitive palette step gray/700",
+        "$type": "color",
+        "$value": "#3F4C5E"
+      },
+      "800": {
+        "$description": "Primitive palette step gray/800",
+        "$type": "color",
+        "$value": "#2B3748"
+      },
+      "850": {
+        "$description": "Primitive palette step gray/850",
+        "$type": "color",
+        "$value": "#1B2533"
+      },
+      "900": {
+        "$description": "Primitive palette step gray/900",
+        "$type": "color",
+        "$value": "#121A24"
+      },
+      "950": {
+        "$description": "Primitive palette step gray/950",
+        "$type": "color",
+        "$value": "#0A0F16"
+      },
+      "950-a60": {
+        "$description": "Primitive palette step gray/950-a60 (gray/950 at alpha 0.60)",
+        "$type": "color",
+        "$value": "#0A0F1699"
+      }
+    },
+    "ice": {
+      "100": {
+        "$description": "Primitive palette step ice/100",
+        "$type": "color",
+        "$value": "#D8E9FA"
+      },
+      "400": {
+        "$description": "Primitive palette step ice/400",
+        "$type": "color",
+        "$value": "#5AB4FF"
+      },
+      "600": {
+        "$description": "Primitive palette step ice/600",
+        "$type": "color",
+        "$value": "#0B6BC4"
+      },
+      "900": {
+        "$description": "Primitive palette step ice/900",
+        "$type": "color",
+        "$value": "#173A5E"
+      },
+      "975": {
+        "$description": "Primitive palette step ice/975",
+        "$type": "color",
+        "$value": "#04111F"
+      }
+    },
+    "red": {
+      "400": {
+        "$description": "Primitive palette step red/400",
+        "$type": "color",
+        "$value": "#FF4D5E"
+      },
+      "600": {
+        "$description": "Primitive palette step red/600",
+        "$type": "color",
+        "$value": "#D42A3C"
+      },
+      "700": {
+        "$description": "Primitive palette step red/700",
+        "$type": "color",
+        "$value": "#B81F2D"
+      }
+    }
+  }
+}

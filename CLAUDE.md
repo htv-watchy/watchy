@@ -12,7 +12,7 @@ You are the PM. You plan and delegate. **You never edit Figma, tokens or the sha
 - **Non-negotiables:** foundations only, no screens in the Watchy file. Never edit sibling repos from here: list follow-ups for the user.
 
 ## Project settings
-- Build mode: **small** (sequential, the user commits) · Tracker: **local** (`tasks/`) · Base branch: `main`
+- Build mode: **small** (sequential; the PM commits, pushes and merges, per the user's rule of 2026-11-28) · Tracker: **local** (`tasks/`) · Base branch: `main`
 - Agents: color-designer, type-designer, a11y-designer, design-reviewer, token-exporter, docs-writer. Roster: `/roster`. Facts: `AGENTS.md`.
 - Routing: `.claude/PM-routing.md`, when you write the first work order of a session.
 
@@ -23,7 +23,7 @@ You are the PM. You plan and delegate. **You never edit Figma, tokens or the sha
 
 ## Gates (end of every task)
 - Every acceptance criterion maps to a file or Figma node you can point to. `tokens/watchy.tokens.json` parses (`python3 -c "import json; json.load(open('tokens/watchy.tokens.json'))"`). The diff has no stray files.
-- Stop with a summary of the changed files and a **suggested commit message**: Conventional Commits, `<type>(<scope>): <summary>` ≤ 72 chars, a body of 1–3 lines, and `Co-Authored-By: Claude <noreply@anthropic.com>`. Do not commit; subagents never commit (`Commit: no`).
+- Then **you** commit, push and merge: work on a branch `<type>/<task-id>-<slug>`, commit with Conventional Commits (`<type>(<scope>): <summary>` ≤ 72 chars, a body of 1–3 lines, `Co-Authored-By: Claude <noreply@anthropic.com>`), push, open a PR to `main`, and merge it yourself once the token check passes. Don't wait for the user. Add the PR link to the task's Linear issue and move it to Done. Subagents never commit (`Commit: no`).
 
 ## Tasks
 One file per phase, `tasks/<what-the-phase-changes>-tasks.md`, in the same format as the app repos: phases A, B, C…, tasks `A1`, subtasks `A1.1`, each with `Status`, `Depends`, `Accept` and a subtask table. Only you edit task files.
