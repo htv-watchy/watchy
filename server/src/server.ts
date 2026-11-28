@@ -28,6 +28,15 @@ if (config.htvUsers.trim() && !store.getMeta("htv_users_imported")) {
   }
 }
 
+// The first admin: when there is no admin yet and exactly one account, that account is it.
+// Otherwise pick one with `admin.ts make-admin <user>`.
+const users = store.listUsers();
+if (users.length === 1 && !users.some((u) => u.is_admin)) {
+  store.setAdmin(users[0]!.id, true);
+  log("user.admin", { user: users[0]!.username, reason: "only_account" });
+}
+if (!config.resendApiKey) log("mail.off", { reason: "RESEND_API_KEY is not set" }, "warn");
+
 const app = createApp({ config, store, log });
 store.sweep();
 const sweeper = setInterval(() => store.sweep(), 10 * 60 * 1000);

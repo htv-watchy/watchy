@@ -6,11 +6,12 @@ import { createApp } from "../src/app.ts";
 import { loadConfig } from "../src/config.ts";
 import { createPasswords } from "../src/passwords.ts";
 import { openStore } from "../src/store.ts";
+import type { Mailer } from "../src/mail.ts";
 
 export const ORIGIN = "https://key.zuxi.me";
 export const SECRET = "s3cr3t-stream-path";
 
-export function setup(env: Record<string, string> = {}) {
+export function setup(env: Record<string, string> = {}, extra: { mailer?: Mailer } = {}) {
   let t = Date.parse("2026-11-28T12:00:00Z");
   const clock = { now: () => t, advance: (ms: number) => void (t += ms) };
   const config = loadConfig({ HTV_SECRET: SECRET, ...env });
@@ -19,7 +20,7 @@ export function setup(env: Record<string, string> = {}) {
   const log = (event: string, fields: Record<string, unknown> = {}) => void lines.push(JSON.stringify({ event, ...fields }));
   const passwords = createPasswords(4);
   let peer = "203.0.113.7";
-  const app = createApp({ config, store, log, passwords, now: clock.now, peer: () => peer });
+  const app = createApp({ config, store, log, passwords, now: clock.now, peer: () => peer, mailer: extra.mailer });
 
   const addUser = (username: string, password?: string) =>
     store.addUser(username, password ? bcrypt.hashSync(password, 4) : "");

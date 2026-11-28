@@ -34,6 +34,9 @@ services:
       APPLE_APP_IDS: ${APPLE_APP_IDS:-}
       ANDROID_PACKAGE: ${ANDROID_PACKAGE:-}
       ANDROID_CERT_SHA256: ${ANDROID_CERT_SHA256:-}
+      # Email (sign-up codes, recovery, invites) through Resend. RESEND_API_KEY comes in through
+      # env_file, so it never sits in this file. Empty: email is off.
+      MAIL_FROM: ${MAIL_FROM:-Watchy <noreply@notifications.zuxi.me>}
       # HTV_USERS (optional) comes in through env_file: user:bcrypt-hash pairs, comma-separated,
       # imported once on first start. In .env every $ in a hash must be written $$. Easier:
       # copy the list into the volume and run

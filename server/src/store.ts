@@ -5,7 +5,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { newDeviceToken, newId, newUserCode, randomToken, sha256 } from "./crypto.ts";
+import { newDeviceToken, newId, newUserCode, randomToken, safeEqual, sha256 } from "./crypto.ts";
 
 export const DAY = 24 * 60 * 60 * 1000;
 /** Device tokens expire after 90 days without use; each use renews them. */
@@ -16,6 +16,8 @@ export const SETUP_TTL = DAY;
 export const HANDOFF_TTL = 60 * 1000;
 export const DEVICE_CODE_TTL = 10 * 60 * 1000;
 export const CHALLENGE_TTL = 5 * 60 * 1000;
+/** Emailed codes last 10 minutes. */
+export const EMAIL_CODE_TTL = 10 * 60 * 1000;
 
 export type DeviceKind = "web" | "app" | "tv";
 export const DEVICE_KINDS: readonly DeviceKind[] = ["web", "app", "tv"];
@@ -31,6 +33,25 @@ export type User = {
   webauthn_handle: string;
   created_at: number;
   disabled_at: number | null;
+  /** Verified email, lower-cased; one account per email. Null until the person verifies one. */
+  email: string | null;
+  email_verified_at: number | null;
+  /** 1 for the admin account: it manages the sign-up allowlist on /admin. */
+  is_admin: number;
+};
+
+export type AllowedEmail = { email: string; added_at: number; added_by: string; user_id: string | null; username: string | null };
+
+export type EmailPurpose = "signup" | "verify" | "recover";
+
+export type EmailCode = {
+  flow_hash: string;
+  purpose: EmailPurpose;
+  email: string;
+  user_id: string | null;
+  code_hash: string;
+  attempts: number;
+  expires_at: number;
 };
 
 export type Device = {
@@ -146,6 +167,21 @@ CREATE TABLE IF NOT EXISTS device_codes (
   expires_at INTEGER NOT NULL,
   last_poll_at INTEGER
 );
+CREATE TABLE IF NOT EXISTS allowed_emails (
+  email TEXT PRIMARY KEY,
+  added_at INTEGER NOT NULL,
+  added_by TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS email_codes (
+  flow_hash TEXT PRIMARY KEY,
+  purpose TEXT NOT NULL,
+  email TEXT NOT NULL,
+  user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+  code_hash TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS challenges (
   id_hash TEXT PRIMARY KEY,
   purpose TEXT NOT NULL,
@@ -164,6 +200,12 @@ export function openStore(path: string, now: () => number = Date.now) {
   if (path !== ":memory:") db.exec("PRAGMA journal_mode = WAL");
   db.exec("PRAGMA foreign_keys = ON");
   db.exec(SCHEMA);
+  // Columns added after the first release: added in place, so an existing key.db keeps its users.
+  const userCols = new Set((db.prepare("PRAGMA table_info(users)").all() as { name: string }[]).map((r) => r.name));
+  if (!userCols.has("email")) db.exec("ALTER TABLE users ADD COLUMN email TEXT");
+  if (!userCols.has("email_verified_at")) db.exec("ALTER TABLE users ADD COLUMN email_verified_at INTEGER");
+  if (!userCols.has("is_admin")) db.exec("ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0");
+  db.exec("CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users(email) WHERE email IS NOT NULL");
 
   const one = <T>(sql: string, ...params: (string | number | null | Uint8Array)[]) =>
     db.prepare(sql).get(...params) as T | undefined;
@@ -212,6 +254,9 @@ export function openStore(path: string, now: () => number = Date.now) {
         webauthn_handle: randomToken(16),
         created_at: now(),
         disabled_at: null,
+        email: null,
+        email_verified_at: null,
+        is_admin: 0,
       };
       run(
         "INSERT INTO users (id, username, password_hash, webauthn_handle, created_at) VALUES (?, ?, ?, ?, ?)",
@@ -219,6 +264,10 @@ export function openStore(path: string, now: () => number = Date.now) {
       );
       return user;
     },
+    userByEmail: (email: string) => one<User>("SELECT * FROM users WHERE email = ?", email),
+    /** Sets the verified email. Throws when another account has it (unique index). */
+    setEmail: (userId: string, email: string) => void run("UPDATE users SET email = ?, email_verified_at = ? WHERE id = ?", email, now(), userId),
+    setAdmin: (userId: string, on: boolean) => void run("UPDATE users SET is_admin = ? WHERE id = ?", on ? 1 : 0, userId),
     setPasswordHash: (userId: string, hash: string) => void run("UPDATE users SET password_hash = ? WHERE id = ?", hash, userId),
     /** Removes the user; their devices, passkeys and codes go with them (ON DELETE CASCADE). */
     removeUser(userId: string): number {
@@ -377,6 +426,46 @@ export function openStore(path: string, now: () => number = Date.now) {
     claimApprovedDeviceCode: (hash: string) =>
       Number(run("DELETE FROM device_codes WHERE device_code_hash = ? AND status = 'approved'", hash).changes) === 1,
 
+    // sign-up allowlist (admin page and CLI)
+    listAllowed: () =>
+      all<AllowedEmail>(
+        `SELECT a.email, a.added_at, a.added_by, u.id AS user_id, u.username AS username
+         FROM allowed_emails a LEFT JOIN users u ON u.email = a.email ORDER BY a.added_at DESC`,
+      ),
+    isAllowed: (email: string) => !!one<{ email: string }>("SELECT email FROM allowed_emails WHERE email = ?", email),
+    /** False when the email was already on the list. */
+    allowEmail: (email: string, addedBy: string) =>
+      Number(run("INSERT INTO allowed_emails (email, added_at, added_by) VALUES (?, ?, ?) ON CONFLICT(email) DO NOTHING", email, now(), addedBy).changes) > 0,
+    disallowEmail: (email: string) => Number(run("DELETE FROM allowed_emails WHERE email = ?", email).changes) > 0,
+
+    // email codes (sign-up, adding an email, recovery). The flow id is the handle the page keeps;
+    // the code is mailed. Both are stored hashed.
+    addEmailCode(purpose: EmailPurpose, email: string, userId: string | null, code: string, ttl: number): string {
+      const flow = randomToken(24);
+      const t = now();
+      run(
+        `INSERT INTO email_codes (flow_hash, purpose, email, user_id, code_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        sha256(flow), purpose, email, userId, sha256(flow + ":" + code), t, t + ttl,
+      );
+      return flow;
+    },
+    /** A live flow, or undefined. */
+    emailFlow(flow: string): EmailCode | undefined {
+      const row = one<EmailCode>("SELECT * FROM email_codes WHERE flow_hash = ?", sha256(flow));
+      return row && row.expires_at >= now() ? row : undefined;
+    },
+    /** True when the code matches. A wrong code counts an attempt; after `max` the flow is gone. */
+    checkEmailCode(flow: string, code: string, max: number): "ok" | "wrong" | "gone" {
+      return tx(() => {
+        const row = one<EmailCode>("SELECT * FROM email_codes WHERE flow_hash = ?", sha256(flow));
+        if (!row || row.expires_at < now() || row.attempts >= max) return "gone";
+        if (safeEqual(row.code_hash, sha256(flow + ":" + code))) return "ok";
+        run("UPDATE email_codes SET attempts = attempts + 1 WHERE flow_hash = ?", row.flow_hash);
+        return row.attempts + 1 >= max ? "gone" : "wrong";
+      });
+    },
+    deleteEmailFlow: (flow: string) => void run("DELETE FROM email_codes WHERE flow_hash = ?", sha256(flow)),
+
     // WebAuthn challenges, tied to the browser by the `watchy_chal` cookie
     addChallenge(purpose: string, challenge: string, userId: string | null): string {
       const id = randomToken(24);
@@ -405,6 +494,7 @@ export function openStore(path: string, now: () => number = Date.now) {
       run("DELETE FROM handoff_codes WHERE expires_at < ?", t);
       run("DELETE FROM device_codes WHERE expires_at < ?", t);
       run("DELETE FROM challenges WHERE expires_at < ?", t);
+      run("DELETE FROM email_codes WHERE expires_at < ?", t);
     },
   };
   return store;

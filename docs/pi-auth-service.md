@@ -44,6 +44,13 @@ Made by Marcus on 2026-11-28:
 8. Native passkeys in the phone app (Face ID, Touch ID, fingerprint), chosen by Marcus on
    2026-11-28: the iOS and Android app call the OS passkey API directly for the same
    `key.zuxi.me` passkeys. The browser handoff stays for desktop and as the phone fallback.
+9. Email-verified accounts, chosen by Marcus on 2026-11-28 (see Email, sign-up and recovery):
+   people sign up themselves on `key.zuxi.me/signup` with an email verified by a 6-digit code,
+   then make a passkey. One account per email. Only emails on an allowlist can sign up, and the
+   admin account manages that list on `key.zuxi.me/admin`. Marcus's existing account is the
+   admin. Existing accounts are asked to add and verify an email. A code to the verified email
+   lets a person back in to add a new passkey. Mail goes out through Resend's free tier from
+   `noreply@notifications.zuxi.me` (about 20 emails a month).
 
 ---
 
@@ -51,7 +58,7 @@ Made by Marcus on 2026-11-28:
 
 | Host | Owner | Serves |
 |---|---|---|
-| `https://key.zuxi.me` | Watchy key backend (`server/` in this repo, image `ghcr.io/htv-watchy/watchy-key`) | Accounts, passkeys, devices, every `/api/*` route, the v1 `/auth/key`, the pages `/login`, `/link`, `/authorize`, `/setup`, `/account`, and the two `/.well-known/` files |
+| `https://key.zuxi.me` | Watchy key backend (`server/` in this repo, image `ghcr.io/htv-watchy/watchy-key`) | Accounts, passkeys, devices, every `/api/*` route, the v1 `/auth/key`, the pages `/login`, `/signup`, `/recover`, `/link`, `/authorize`, `/setup`, `/account`, `/admin`, and the two `/.well-known/` files |
 | `https://watchy.zuxi.me` | watchy-web (frontend only) | The web app. Signs in through key.zuxi.me like every other client |
 | `https://tv.zuxi.me` | stream host (Pi / Docker, not in a repo) | `/<SECRET>/playlist.m3u`, `guide.xml`, `channels.json`, `ch_xxx/index.m3u8` and the `fmp4/` variants, unchanged. During migration it forwards `/auth/*` to the key backend |
 
@@ -78,7 +85,9 @@ Made by Marcus on 2026-11-28:
   `/data/key.db`), `PORT` (default `8790`), `TRUST_PROXY` (CIDR of the reverse proxy; only
   then is `X-Forwarded-For` used), `ALLOWED_RETURN_ORIGINS` (default
   `https://watchy.zuxi.me`, the web clients allowed in the handoff), `APPLE_APP_IDS`,
-  `ANDROID_PACKAGE`, `ANDROID_CERT_SHA256`, and `HTV_USERS` (optional, imported once).
+  `ANDROID_PACKAGE`, `ANDROID_CERT_SHA256`, `HTV_USERS` (optional, imported once),
+  `RESEND_API_KEY` (Resend API key; empty turns email off, and the email routes answer
+  **503**) and `MAIL_FROM` (default `Watchy <noreply@notifications.zuxi.me>`).
 - **Pages:** server-rendered HTML with one script and one stylesheet built from
   `tokens/watchy.tokens.json`, in the Split layout. No frontend framework.
 - **Image:** the GitHub Actions workflow `.github/workflows/key.yml` builds
@@ -99,7 +108,12 @@ user list on the stream host.
 - A **SQLite** file on a Docker volume: env `KEY_DB`, default `/data/key.db`. Never in
   the image.
 - **users:** `id`, `username` (lower-cased, unique), `password_hash` (bcrypt; empty means a
-  passkey-only account), `created_at`, `disabled_at`.
+  passkey-only account), `created_at`, `disabled_at`, `email` (lower-cased, unique when set,
+  only ever set after a code check), `email_verified_at`, `is_admin`. The email columns are
+  added in place to an existing `key.db` on start.
+- **allowed_emails:** `email`, `added_at`, `added_by`. The emails that may sign up.
+- **email_codes:** a SHA-256 of the flow id, `purpose` (`signup` | `verify` | `recover`),
+  `email`, `user_id`, a SHA-256 of flow id and code, `attempts`, `expires_at` (10 minutes).
 - **passkeys:** `credential_id`, `user_id`, `public_key`, `sign_count`, `transports`, `name`
   (for example "iPhone"), `created_at`, `last_used_at`. Passkeys are discoverable
   credentials. The WebAuthn `user.id` is a random 16-byte handle, never the username.
@@ -111,8 +125,9 @@ user list on the stream host.
   with `import-htv-users`. If their hash format isn't bcrypt, those users get a setup link
   instead.
 
-Admin CLI, run with `docker exec key node src/admin.ts <command>`. There is no web
-admin UI.
+Admin CLI, run with `docker exec key node src/admin.ts <command>`. The admin account also
+manages the sign-up allowlist on `key.zuxi.me/admin`. On start, when no account is the admin
+and there is exactly one account, that account becomes the admin; otherwise use `make-admin`.
 
 | Command | Does |
 |---|---|
@@ -123,6 +138,9 @@ admin UI.
 | `list` | Lists users |
 | `devices <user>` | Lists a user's devices |
 | `revoke <device-id>` | Signs out one device |
+| `make-admin <user>` | Makes the user the admin |
+| `allow <email>` / `disallow <email>` | Adds an email to, or takes it off, the sign-up allowlist. An account already made with it stays |
+| `allowlist` | Lists the allowlist and who signed up with each email |
 | `import-htv-users [--file <path>]` | Imports users from `HTV_USERS` and, with `--file`, the v1 user list (`user:hash` pairs, one per line or comma-separated). Existing users are left alone |
 
 ## Conventions
@@ -310,6 +328,74 @@ Content-Type: application/json
   characters.
 - **200** `{"ok": true}` on success. **401** `{"error": "Current password is wrong."}`. **400**
   `{"error": "Use at least 10 characters."}`.
+
+## Email, sign-up and recovery
+
+Codes are 6 digits, mailed, single use, valid 10 minutes and 5 tries. The page keeps an
+opaque `flow` id from `start` and sends it back with the code; the code alone is useless.
+Every route here is same-origin only (`Origin: https://key.zuxi.me`). When `RESEND_API_KEY`
+isn't set, `start` answers **503** `{"error": "Email isn't set up on this Watchy server yet."}`.
+
+```http
+POST https://key.zuxi.me/api/email/start
+Content-Type: application/json
+
+{"purpose": "signup" | "verify" | "recover", "email": "you@example.com"}
+```
+
+- **200** `{"flow": "…", "expires_in": 600}`.
+- `signup`: no session. A code is sent only when the email is on the allowlist and no account
+  has it. `recover`: no session. A code is sent only when an account has that verified email.
+  Otherwise nothing is sent and the answer is the same, so neither page reveals who is invited
+  or who has an account.
+- `verify` (add or change the email on an account): needs a session. **409** when another
+  account has the email, **400** when it's already this account's email.
+- **429** after 5 sends per IP per 15 minutes, or 3 per address per hour. The server sends at
+  most 50 emails a day in all (Resend's free tier allows 100); past that, and when Resend
+  fails, **502** `{"error": "The email couldn't be sent. Try again in a few minutes."}`.
+
+```http
+POST https://key.zuxi.me/api/email/verify
+Content-Type: application/json
+
+{"flow": "…", "code": "123456", "username": "alice"}
+```
+
+- `username` only for `signup`: lower-case letters, digits, `.`, `_`, `-` or `@`, up to 64.
+  It's checked before the code, so a taken one (**409**) doesn't use up a try.
+- `signup` **200** `{"ok": true, "username": "alice"}`: the account is made with the verified
+  email and this browser is signed in (`key_session`). The allowlist is checked again here.
+  The page then offers "Create a passkey" through `/api/passkey/register/*`.
+- `verify` **200** `{"ok": true, "email": "…"}`. The flow must belong to the signed-in account.
+- `recover` **200** `{"ok": true, "username": "…"}`: this browser is signed in, and the page
+  offers "Add a passkey on this device". Logged as `auth.ok` `{method: "email_recovery"}`.
+- **400** `{"error": "That code isn't right. …"}` for a wrong code; after 5 wrong codes, or
+  after 10 minutes, `{"error": "That code has expired or was tried too many times. Send a new one."}`.
+  **429** after 10 wrong codes per IP per 15 minutes.
+
+**Admin allowlist** (session of the admin account; others get **403**):
+
+```http
+GET    https://key.zuxi.me/api/admin/allowlist
+POST   https://key.zuxi.me/api/admin/allowlist          {"email": "…", "invite": true}
+DELETE https://key.zuxi.me/api/admin/allowlist/{email}
+```
+
+- `GET` **200** `[{"email", "added_at", "username"}]` (`username` is the account made with it,
+  or null).
+- `POST` **201** (added) or **200** (already there) `{"email", "added", "invited"}`. With
+  `invite: true` and no account on that email yet, it mails a link to
+  `https://key.zuxi.me/signup?email=…`. If the invite can't be sent the email is still added,
+  and the body carries `error`.
+- `DELETE` **204**, or **404** when the email isn't on the list. An account already made with it
+  stays.
+
+**Pages:** `/signup` (email, code and username, then passkey; `?email=` fills the field and
+`?next=` is where to go after), `/recover` (email, code, then passkey), `/admin` (add with an
+optional invite, list, remove), and an Email section on `/account`. `/account` shows "Add your
+email to your account. It's how you get back in if you lose your passkey." until the account
+has one. `/login` links to "Create an account" and "Lost your passkey?", carrying `next`, so
+the app handoff and `/link` work through sign-up and recovery too.
 
 ## Sessions on key.zuxi.me and devices
 
@@ -721,11 +807,13 @@ Authorization: Bearer wdt_…
   `device/lookup` and `device/approve`. Trust `X-Forwarded-For` only when the server's own
   reverse proxy sets it.
 - Never log the secret, passwords, tokens, device codes, handoff codes, challenges or request
-  bodies. Log events: `auth.ok` `{user, method: password | passkey | native_passkey | handoff |
-  device_code, kind}`, `auth.fail` `{reason}`, `auth.legacy`, `auth.passkey_clone`, `device.revoked`.
+  bodies, emailed codes or invite links. Log events: `auth.ok` `{user, method: password | passkey |
+  native_passkey | handoff | device_code | email_signup | email_recovery, kind}`, `mail.sent` `{kind}`, `mail.fail`, `auth.fail` `{reason}`, `auth.legacy`, `auth.passkey_clone`, `device.revoked`.
 - Challenges, handoff codes and device codes are single use and expire. PKCE accepts `S256`
   only. `redirect_uri` must match the allowlist exactly. The app checks `state`.
 - Removing a user revokes all their devices and passkeys.
+- Email codes and flow ids are stored as SHA-256 and compared in constant time. Recovery by
+  email is as strong as the person's mailbox: anyone who can read it can add a passkey.
 - Known limit: the stream secret is still shared by every user and visible to signed-in
   clients (v1 already gave it to browsers inside stream URLs). Per-device stream keys are
   future work and need a change on the stream host.
@@ -749,8 +837,8 @@ For the sign-in designs in the Watchy Web, Watchy App and Watchy TV Figma files.
   side, with "Or go to key.zuxi.me/link and enter the code". The secondary button is
   "Use password instead". The code panel isn't focusable. Focus starts on "Use password
   instead" only when it's the only control.
-- **`/account` on key.zuxi.me:** Passkeys (add, rename, remove), Password (set or change),
-  Devices (list, Sign out). The website links to it from its settings. Apps and TVs have
+- **`/account` on key.zuxi.me:** Email (add or change, with a code), Passkeys (add, rename,
+  remove), Password (set or change), Devices (list, Sign out). The website links to it from its settings. Apps and TVs have
   Settings > Sign out; phone and desktop apps also have a "Manage account" link that opens
   key.zuxi.me/account.
 
@@ -790,6 +878,13 @@ For the sign-in designs in the Watchy Web, Watchy App and Watchy TV Figma files.
   `http://key:8790/auth/*` until old builds are gone; run `import-htv-users` and import the
   v1 users; retire the v1 auth service. watchy-web no longer needs `HTV_SECRET` or
   `HTV_USERS` once its follow-up ships.
+
+- Stream host (Marcus, no repo): put `RESEND_API_KEY` in the env file the `key` service loads
+  (Marcus keeps it in `watchy.env` in the htv directory on the Pi). Resend domain:
+  `notifications.zuxi.me`, verified. After the deploy, check that `list` shows his account as
+  `admin`, then add allowed emails on `/admin`.
+- Optional, no client change needed: the app and TV sign-in screens could link to
+  `key.zuxi.me/signup` for new people. Today they reach it from `/login`.
 
 ## Done when
 

@@ -103,6 +103,7 @@ ${field({ id: "username", label: "Username", attrs: 'placeholder="username" auto
 ${field({ id: "password", label: "Password", type: "password", attrs: 'autocomplete="current-password" required', errorId: "error" })}
 <button class="btn btn-secondary" type="submit">Sign in</button>
 </form>
+<p class="links"><a class="btn btn-text" id="signup-link" href="/signup">Create an account</a><a class="btn btn-text" id="recover-link" href="/recover">Lost your passkey?</a></p>
 </div>
 <div class="stack" id="offer" hidden>
 <p class="signed-in" id="offer-user"></p>
@@ -243,17 +244,37 @@ ${tile(ICONS.check(20))}
   );
 }
 
+const topbar = (username: string, isAdmin: boolean, onAdmin = false) => `<header class="topbar">
+<a class="brand" href="/account">${WORDMARK_SVG}</a>
+<div class="topbar-user">${isAdmin ? (onAdmin ? '<a class="btn btn-text" href="/account">Account</a>' : '<a class="btn btn-text" id="admin-link" href="/admin">Admin</a>') : ""}<p class="who"><span class="who-prefix">Signed in as </span>${esc(username)}</p>
+<button class="btn btn-text btn-danger" id="signout" type="button">Sign out</button></div>
+</header>`;
+
+const NO_EMAIL = "Add an email so you can get back in if you lose your passkey.";
+
 /** /account: full-width page with the signed-in header and one 720 px column. */
-export function accountPage(o: { username: string; hasPassword: boolean }): string {
+export function accountPage(o: { username: string; hasPassword: boolean; email?: string | null; isAdmin?: boolean }): string {
+  const email = o.email ?? "";
   return `${head("Your account")}
 <body class="page-account" data-page="account" data-has-password="${o.hasPassword ? "1" : "0"}">
-<header class="topbar">
-<a class="brand" href="/account">${WORDMARK_SVG}</a>
-<div class="topbar-user"><p class="who"><span class="who-prefix">Signed in as </span>${esc(o.username)}</p>
-<button class="btn btn-text btn-danger" id="signout" type="button">Sign out</button></div>
-</header>
+${topbar(o.username, !!o.isAdmin)}
 <main class="account">
 <h1>Account</h1>
+${email ? "" : `<p class="warning notice" id="email-prompt">${ICONS.error()}<span>Add your email to your account. It's how you get back in if you lose your passkey.</span></p>
+`}<section class="section" aria-labelledby="em-h">
+<div class="section-head"><div class="section-text"><h2 id="em-h">Email</h2>
+<p id="em-text">${email ? esc(email) : NO_EMAIL}</p></div>
+<button class="btn btn-secondary btn-hug" id="em-open" type="button" aria-expanded="false" aria-controls="email-change">${email ? "Change email" : "Add email"}</button></div>
+<form class="panel form" id="email-change" novalidate hidden>
+${field({ id: "em-address", label: "Email", type: "email", errorId: "em-address-error", attrs: 'autocomplete="email" autocapitalize="none" spellcheck="false" required' })}
+${field({ id: "em-code", label: "6-digit code", cls: "code", hint: "We sent it to the address above. It works for 10 minutes.", errorId: "em-code-error", hidden: true, attrs: 'inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000"' })}
+<div class="row">
+<button class="btn btn-primary btn-hug" id="em-submit" type="submit">Send code</button>
+<button class="btn btn-text" id="em-cancel" type="button">Cancel</button>
+</div>
+</form>
+<p class="status" role="status" id="em-status"></p>
+</section>
 <section class="section" aria-labelledby="pk-h">
 <div class="section-head"><div class="section-text"><h2 id="pk-h">Passkeys</h2>
 <p>Sign in with Face ID, Touch ID, Windows Hello or your phone.</p></div>
@@ -309,4 +330,84 @@ ${help ? `<p class="body">${esc(help)}</p>` : ""}
 </div>`,
     { title, page: "error", scripts: false },
   );
+}
+
+/** /signup and /recover: email, then the mailed code, then a passkey. */
+export function emailFlowPage(o: { purpose: "signup" | "recover"; next: string; email?: string }): string {
+  const signup = o.purpose === "signup";
+  const login = `/login?next=${encodeURIComponent(o.next)}`;
+  const start = signup
+    ? { h1: "Create your Watchy account", text: "Sign-up is by invitation. Use the email address you were invited with.", button: "Send code" }
+    : { h1: "Sign in with your email", text: "Lost your passkey or password? We'll email a code to the address on your account. Then you can add a new passkey.", button: "Send code" };
+  return layout(
+    `<div class="stack" id="start">
+<div class="heading-group"><h1 tabindex="-1">${start.h1}</h1>
+<p class="body">${start.text}</p></div>
+<form class="form" id="email-form" novalidate>
+${field({ id: "email", label: "Email", type: "email", errorId: "email-error", attrs: `autocomplete="email" autocapitalize="none" spellcheck="false" required value="${esc(o.email ?? "")}"` })}
+<button class="btn btn-primary" type="submit">${start.button}</button>
+</form>
+<p class="links"><a class="btn btn-text" href="${esc(login)}">${signup ? "Already have an account? Sign in" : "Back to sign in"}</a></p>
+</div>
+<div class="stack" id="code" hidden>
+<div class="heading-group"><h1 tabindex="-1">Check your email</h1>
+<p class="body" id="code-text"></p></div>
+<form class="form" id="code-form" novalidate>
+${field({ id: "otp", label: "6-digit code", cls: "code", errorId: "otp-error", attrs: 'inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" required' })}
+${signup ? field({ id: "username", label: "Username", hint: "Shown in the apps. Lower-case letters, digits, '.', '_' or '-'.", errorId: "username-error", attrs: 'autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="64" required' }) : ""}
+<button class="btn btn-primary" type="submit">${signup ? "Create account" : "Sign in"}</button>
+</form>
+<p class="status" role="status" id="resend-status"></p>
+<p class="links"><button class="btn btn-text" id="resend" type="button">Send a new code</button><button class="btn btn-text" id="other-email" type="button">Use another email</button></p>
+</div>
+<div class="stack" id="passkey-step" hidden>
+<p class="signed-in" id="passkey-user"></p>
+<div class="group">
+${tile(ICONS.key(20))}
+<div class="heading-group"><h1 tabindex="-1">${signup ? "Create a passkey" : "Add a passkey on this device"}</h1>
+<p class="hint" id="passkey-hint" role="status">${PASSKEY_HINT}</p></div>
+</div>
+<div class="group-tight">
+<button class="btn btn-primary btn-icon" id="create-passkey" type="button">${ICONS.key()}Create passkey</button>
+<button class="btn btn-text btn-center" id="passkey-skip" type="button">Not now</button>
+</div>
+<p class="alert-box" role="alert" id="passkey-error"></p>
+</div>`,
+    { title: signup ? "Create an account" : "Sign in with email", page: o.purpose, data: { next: o.next } },
+  );
+}
+
+/** /admin: the sign-up allowlist, for the admin account. */
+export function adminPage(o: { username: string }): string {
+  return `${head("Admin")}
+<body class="page-account" data-page="admin">
+${topbar(o.username, true, true)}
+<main class="account">
+<h1>Admin</h1>
+<section class="section" aria-labelledby="al-h">
+<div class="section-head"><div class="section-text"><h2 id="al-h">Who can sign up</h2>
+<p>Only these emails can create an account, one account each. Removing an email stops new sign-ups with it; an account already made with it stays.</p></div></div>
+<form class="panel form" id="allow-form" novalidate>
+${field({ id: "allow-email", label: "Email", type: "email", errorId: "allow-error", attrs: 'autocomplete="off" autocapitalize="none" spellcheck="false" required' })}
+<label class="check"><input type="checkbox" id="allow-invite" checked> Email them an invite with the sign-up link</label>
+<div class="row"><button class="btn btn-primary btn-hug" type="submit">Add email</button></div>
+</form>
+<p class="alert-box" role="alert" id="al-error"></p>
+<p class="status" role="status" id="al-status"></p>
+<ul class="list" id="allowed"></ul>
+</section>
+</main>
+<dialog class="dialog" id="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-body">
+<form method="dialog">
+<h2 id="confirm-title"></h2>
+<p id="confirm-body"></p>
+<div class="dialog-actions">
+<button class="btn btn-secondary btn-hug" value="cancel" id="confirm-cancel" autofocus>Cancel</button>
+<button class="btn btn-text btn-danger" value="ok" id="confirm-ok"></button>
+</div>
+</form>
+</dialog>
+${scripts()}</body>
+</html>
+`;
 }
