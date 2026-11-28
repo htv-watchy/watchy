@@ -47,6 +47,20 @@ void _assetTests() {
     expect(_picks(updateAssetMatcher('linux', package: 'pacman')), ['Watchy-2.1.0-linux-x86_64.pkg.tar.zst']);
   });
 
+  test('a portable Windows folder updates from the portable zip', () {
+    expect(_picks(updateAssetMatcher('windows', portable: true)), ['Watchy-2.1.0-windows-x64-portable.zip']);
+  });
+
+  test('the installer updates in place, in the install mode it was installed with', () {
+    expect(windowsInstallerArgs(r'C:\Users\m\AppData\Local\Programs\Watchy', perUser: true),
+        ['/SILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CLOSEAPPLICATIONS', '/CURRENTUSER', r'/DIR=C:\Users\m\AppData\Local\Programs\Watchy']);
+    expect(windowsInstallerArgs(r'C:\Program Files\Watchy', perUser: false), contains('/ALLUSERS'));
+  });
+
+  test('PowerShell scripts go over as UTF-16LE base64', () {
+    expect(powershellEncoded('dir'), 'ZABpAHIA');
+  });
+
   test('a known package wins over the AppImage; an unknown one falls back to it', () {
     expect(_picks(updateAssetMatcher('linux', appImage: '/a', package: 'rpm')), ['Watchy-2.1.0-linux-x86_64.rpm']);
     expect(_picks(updateAssetMatcher('linux', appImage: '/a', package: 'snap')), ['Watchy-2.1.0-linux-x86_64.AppImage']);

@@ -7,6 +7,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'api.dart';
+import 'desktop_window.dart';
 import 'approve.dart';
 import 'desktop.dart';
 import 'desktop_menu.dart';
@@ -127,9 +128,9 @@ class _WatchyAppState extends State<WatchyApp> {
           // copyWith(extensions:) replaces them all, so keep the palette next to the width-based type roles.
           builder: (context, child) {
             final colors = WatchyColors.of(context);
-            // macOS and Linux: the title bar takes the page background, so the window buttons sit on the app.
+            // The title bar takes the page background, so the window buttons sit on the app.
             WindowChrome.appTitleBar(colors.bg, dark: Theme.of(context).brightness == Brightness.dark);
-            return DesktopMenuBar(child: Theme(data: Theme.of(context).copyWith(extensions: [WatchyType.forWidth(MediaQuery.sizeOf(context).width), colors]), child: child!));
+            return DesktopMenuBar(child: Theme(data: Theme.of(context).copyWith(extensions: [WatchyType.forWidth(MediaQuery.sizeOf(context).width), colors]), child: DesktopWindow(child: child!)));
           },
           home: _ready
               ? Shell(api: widget.api, onSignOut: _signOut)
@@ -225,7 +226,12 @@ class _ShellState extends State<Shell> {
     final c = context.c;
     final live = (_channels == null) ? null : buildGames(_channels!, _guide);
     final form = FormFactor.of(context);
-    if (form.touch) return _touchShell(form, live);
+    // A desktop window at 1100 px or narrower gets the tablet layout: it keeps the Ctrl shortcuts,
+    // with Settings as its tab.
+    if (form.touch) {
+      final shell = _touchShell(form, live);
+      return updaterSupported() ? DesktopShortcuts(actions: _desktopActions.copyWith(settings: () => setState(() => _tab = 2)), child: shell) : shell;
+    }
     final home = _tab != 1; // Settings (2) is a dialog on desktop: show Home
     return DesktopShortcuts(
       actions: _desktopActions,

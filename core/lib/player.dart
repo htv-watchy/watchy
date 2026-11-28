@@ -295,7 +295,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     else if (k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.pageUp) { _step(-1); }
     else if (k == LogicalKeyboardKey.arrowDown || k == LogicalKeyboardKey.pageDown) { _step(1); }
     else if (k == LogicalKeyboardKey.space) { _togglePause(); }
-    else if (k == LogicalKeyboardKey.enter) { _error != null ? _tune() : _showOsd(); }
+    // Alt+Enter is left to DesktopWindow (full screen on Windows).
+    else if (k == LogicalKeyboardKey.enter && !HardwareKeyboard.instance.isAltPressed) { _error != null ? _tune() : _showOsd(); }
     else if (k == LogicalKeyboardKey.keyF && !_touch) { WindowChrome.toggleFullScreen(); }
     else { return KeyEventResult.ignored; }
     return KeyEventResult.handled;

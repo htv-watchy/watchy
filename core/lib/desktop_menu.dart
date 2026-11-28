@@ -22,11 +22,15 @@ class DesktopActions {
   final VoidCallback? update;
   const DesktopActions({required this.home, required this.guide, required this.refresh, required this.settings, required this.signOut, this.update});
 
+  DesktopActions copyWith({VoidCallback? settings}) =>
+      DesktopActions(home: home, guide: guide, refresh: refresh, settings: settings ?? this.settings, signOut: signOut, update: update);
+
   Map<ShortcutActivator, VoidCallback> get shortcuts => {
         _cmd(LogicalKeyboardKey.digit1): home,
         _cmd(LogicalKeyboardKey.digit2): guide,
         _cmd(LogicalKeyboardKey.keyR): refresh,
         _cmd(LogicalKeyboardKey.comma): settings,
+        if (!_mac) const SingleActivator(LogicalKeyboardKey.f5): refresh, // Windows and Linux habit
       };
 }
 
@@ -128,16 +132,17 @@ class DesktopMenuBar extends StatelessWidget {
   }
 }
 
-/// macOS and Linux window chrome (`watchy/window` channel in `macos/Runner/MainFlutterWindow.swift` and
-/// `linux/runner/my_application.cc`, where it paints the GTK header bar): the title bar
-/// takes the app background so the traffic lights sit on the page, and the player can go full screen.
+/// macOS, Windows and Linux window chrome (`watchy/window` channel in `macos/Runner/MainFlutterWindow.swift`,
+/// `windows/runner/flutter_window.cpp` and `linux/runner/my_application.cc`, where it paints the GTK header bar):
+/// the title bar takes the app background (on macOS the traffic lights sit on the page), and the player can go
+/// full screen.
 /// No-ops on other platforms and in tests.
 class WindowChrome {
   static const _ch = MethodChannel('watchy/window');
   static Color? _app;
 
   static Future<void> _call(String method, [Object? args]) async {
-    if (kIsWeb || !(_mac || _linux)) return;
+    if (kIsWeb || !(_mac || _linux || defaultTargetPlatform == TargetPlatform.windows)) return;
     try {
       await _ch.invokeMethod<void>(method, args);
     } on MissingPluginException {
