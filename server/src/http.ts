@@ -27,6 +27,8 @@ export type Ctx = {
     device: Limiter;
     /** device/start: 10 calls per IP per 15 minutes. */
     start: Limiter;
+    /** passkey/options: 60 challenges per IP per 15 minutes, so the table can't be flooded. */
+    challenge: Limiter;
   };
 };
 

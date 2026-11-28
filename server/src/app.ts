@@ -9,6 +9,8 @@ import { createClientIp } from "./net.ts";
 import { createPasswords, type Passwords } from "./passwords.ts";
 import { FIFTEEN_MINUTES, createLimiter } from "./ratelimit.ts";
 import { registerApi } from "./routes/api.ts";
+import { registerPages } from "./routes/pages.ts";
+import { registerPasskeys } from "./routes/passkeys.ts";
 import type { Store } from "./store.ts";
 
 export type AppOptions = {
@@ -49,6 +51,7 @@ export function createApp(opts: AppOptions) {
       token: createLimiter(8, FIFTEEN_MINUTES, now),
       device: createLimiter(8, FIFTEEN_MINUTES, now),
       start: createLimiter(10, FIFTEEN_MINUTES, now),
+      challenge: createLimiter(60, FIFTEEN_MINUTES, now),
     },
   };
   const clientIp = createClientIp(opts.config.trustProxy);
@@ -59,7 +62,8 @@ export function createApp(opts: AppOptions) {
   app.use("*", async (c, next) => {
     c.set("ip", clientIp(peer(c), c.req.header("x-forwarded-for")));
     await next();
-    c.header("Cache-Control", "no-store");
+    // Everything is no-store except what a route marks cacheable (the fonts).
+    if (!c.res.headers.has("Cache-Control")) c.header("Cache-Control", "no-store");
     c.header("X-Content-Type-Options", "nosniff");
     c.header("Referrer-Policy", "no-referrer");
     c.header("X-Frame-Options", "DENY");
@@ -71,6 +75,8 @@ export function createApp(opts: AppOptions) {
   for (const path of OPEN_CORS_PATHS) app.use(path, open);
 
   registerApi(app, ctx);
+  registerPasskeys(app, ctx);
+  registerPages(app, ctx);
 
   app.notFound((c) => err(c, 404, "Not found."));
   app.onError((e, c) => {

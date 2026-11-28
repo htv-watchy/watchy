@@ -28,7 +28,7 @@ export async function checkPassword(c: C, ctx: Ctx, username: string, password: 
   return user;
 }
 
-const PENDING_TTL_MSG = "That code has expired. Get a new code on your TV.";
+const PENDING_TTL_MSG = "That code has expired. Your TV shows a new code; enter that one.";
 const BAD_CODE_MSG = "That code isn't valid. Check the code on your TV.";
 
 export function registerApi(app: Hono<Env>, ctx: Ctx) {
