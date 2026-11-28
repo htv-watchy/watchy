@@ -27,5 +27,6 @@ change it in all three.
 
 ## Design
 - Figma: [Watchy](https://www.figma.com/design/p5OUFkxEnG3T8aSXC7Gpf9/Watchy), the shared palette and tokens every app uses.
+- Fonts and icons: [docs/design/foundations/fonts-and-icons.md](docs/design/foundations/fonts-and-icons.md). Barlow Condensed + PT Sans, Phosphor icons (Regular; Bold on TV). The Figma Theme page holds the matching text styles and icon components.
 - Each app repo links its own Figma file in its README and `AGENTS.md`.
 - All files: the [HTV Watchy folder](https://www.figma.com/files/folder/700345167) in Figma.
