@@ -19,6 +19,7 @@ The contract is [`../docs/pi-auth-service.md`](../docs/pi-auth-service.md); this
 | `src/app.ts` | `createApp()`: middleware (no-store, CORS, body limit, client IP) and routes |
 | `src/routes/api.ts` | `/auth/key` shim, `/api/password`, `refresh`, `signout`, `token`, `device/*`, `devices` |
 | `src/routes/passkeys.ts` | `/api/passkey/*` (sign-in and registration), `/api/passkeys`, `/api/password/change` |
+| `src/routes/native.ts` | `/api/passkey/native/*`: Face ID and fingerprint passkeys in the phone app (no cookie, `challenge_id`, Android `apk-key-hash` origins) |
 | `src/routes/pages.ts` | The pages `/login`, `/authorize`, `/link`, `/setup`, `/account`, `/assets/*`, `/.well-known/*` |
 | `src/pages/render.ts` | Page HTML, drawn on the `key.zuxi.me` page of the Watchy Figma file (Split layout; `/account` full width). `key.css` and `key.js` are the one stylesheet and script |
 | `src/pages/fonts/` | Barlow Bold, PT Sans and PT Mono (latin woff2 from @fontsource, SIL OFL 1.1 in `OFL.txt`), served at `/assets/fonts/` |

@@ -10,14 +10,103 @@ import {
 import { browserName, iso } from "../devices.ts";
 import { MSG, authenticate, err, readJson, sameOrigin, setSession, str, type C, type Ctx, type Env } from "../http.ts";
 import { checkNewPassword } from "../passwords.ts";
-import { CHALLENGE_TTL, type Passkey } from "../store.ts";
+import { CHALLENGE_TTL, type Passkey, type User } from "../store.ts";
 
 const CHALLENGE_COOKIE = "watchy_chal";
 const UNKNOWN_PASSKEY = "That passkey isn't registered.";
 
 const passkeyJson = (p: Passkey) => ({ id: p.credential_id, name: p.name, created_at: iso(p.created_at), last_used_at: iso(p.last_used_at) });
 
-const cleanName = (v: unknown) =>
+/**
+ * Checks a passkey assertion against a challenge: the credential, its user, the origin, the RP ID
+ * and the clone counter. Shared by the web sign-in and the native app sign-in.
+ * Returns the user, or the response from `fail`.
+ */
+export async function checkAssertion(
+  ctx: Ctx, credential: AuthenticationResponseJSON, challenge: string, origins: string[], requireUV: boolean,
+  fail: (reason: string) => Response,
+): Promise<User | Response> {
+  const { store, log, config } = ctx;
+  const passkey = store.passkeyById(credential.id);
+  if (!passkey) return fail("unknown_passkey");
+  const user = store.userById(passkey.user_id);
+  if (!user || user.disabled_at) return fail("no_user");
+  const handle = credential.response?.userHandle;
+  if (handle && handle !== user.webauthn_handle) return fail("handle_mismatch");
+
+  let result;
+  try {
+    result = await verifyAuthenticationResponse({
+      response: credential,
+      expectedChallenge: challenge,
+      expectedOrigin: origins,
+      expectedRPID: config.rpId,
+      // Counter 0 turns the library's own counter check off; the clone check is below, so it can be logged.
+      credential: { id: passkey.credential_id, publicKey: new Uint8Array(passkey.public_key), counter: 0, transports: passkey.transports ? (passkey.transports.split(",") as never) : undefined },
+      requireUserVerification: requireUV,
+    });
+  } catch {
+    return fail("bad_assertion");
+  }
+  if (!result.verified) return fail("bad_assertion");
+  const { newCounter } = result.authenticationInfo;
+  if (passkey.sign_count !== 0 && newCounter <= passkey.sign_count) {
+    log("auth.passkey_clone", { user: user.username, passkey: passkey.name });
+    return fail("passkey_clone");
+  }
+  store.usePasskey(passkey.credential_id, newCounter);
+  return user;
+}
+
+/** The registration options for a signed-in user (web and native share them). */
+export function registrationOptions(ctx: Ctx, user: User, userVerification: "preferred" | "required") {
+  const existing = ctx.store.passkeysOf(user.id);
+  return generateRegistrationOptions({
+    rpName: "Watchy",
+    rpID: ctx.config.rpId,
+    userID: new Uint8Array(Buffer.from(user.webauthn_handle, "base64url")),
+    userName: user.username,
+    userDisplayName: user.username,
+    timeout: 60000,
+    attestationType: "none",
+    excludeCredentials: existing.map((p) => ({ id: p.credential_id, transports: p.transports ? p.transports.split(",") as never : undefined })),
+    authenticatorSelection: { residentKey: "required", userVerification },
+    supportedAlgorithmIDs: [-7, -257],
+  });
+}
+
+/**
+ * Verifies a registration response and stores the new passkey. Returns `{id, name}`, or an error
+ * message for a 400.
+ */
+export async function savePasskey(
+  ctx: Ctx, user: User, credential: RegistrationResponseJSON, challenge: string, origins: string[], requireUV: boolean, name: string,
+): Promise<{ id: string; name: string } | string> {
+  let result;
+  try {
+    result = await verifyRegistrationResponse({
+      response: credential,
+      expectedChallenge: challenge,
+      expectedOrigin: origins,
+      expectedRPID: ctx.config.rpId,
+      requireUserVerification: requireUV,
+      supportedAlgorithmIDs: [-7, -257],
+    });
+  } catch {
+    return "That passkey couldn't be added. Try again.";
+  }
+  if (!result.verified) return "That passkey couldn't be added. Try again.";
+  const cred = result.registrationInfo.credential;
+  if (ctx.store.passkeyById(cred.id)) return "That passkey is already added.";
+  ctx.store.addPasskey({
+    credential_id: cred.id, user_id: user.id, public_key: cred.publicKey, sign_count: cred.counter,
+    transports: (cred.transports ?? []).join(","), name,
+  });
+  ctx.log("passkey.added", { user: user.username });
+  return { id: cred.id, name };
+}
+
+export const cleanName = (v: unknown) =>
   typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60) : "";
 
 function setChallenge(c: C, id: string) {
@@ -71,34 +160,8 @@ export function registerPasskeys(app: Hono<Env>, ctx: Ctx) {
     if (!credential || typeof credential !== "object" || typeof credential.id !== "string") return err(c, 400, MSG.malformed);
     const challenge = takeChallenge(c, ctx, "auth");
     if (!challenge) return fail("no_challenge", "That took too long. Try again.");
-    const passkey = store.passkeyById(credential.id);
-    if (!passkey) return fail("unknown_passkey");
-    const user = store.userById(passkey.user_id);
-    if (!user || user.disabled_at) return fail("no_user");
-    const handle = credential.response?.userHandle;
-    if (handle && handle !== user.webauthn_handle) return fail("handle_mismatch");
-
-    let result;
-    try {
-      result = await verifyAuthenticationResponse({
-        response: credential,
-        expectedChallenge: challenge.challenge,
-        expectedOrigin: config.publicOrigin,
-        expectedRPID: config.rpId,
-        // Counter 0 turns the library's own counter check off; the clone check is below, so it can be logged.
-        credential: { id: passkey.credential_id, publicKey: new Uint8Array(passkey.public_key), counter: 0, transports: passkey.transports ? (passkey.transports.split(",") as never) : undefined },
-        requireUserVerification: false,
-      });
-    } catch {
-      return fail("bad_assertion");
-    }
-    if (!result.verified) return fail("bad_assertion");
-    const { newCounter } = result.authenticationInfo;
-    if (passkey.sign_count !== 0 && newCounter <= passkey.sign_count) {
-      log("auth.passkey_clone", { user: user.username, passkey: passkey.name });
-      return fail("passkey_clone");
-    }
-    store.usePasskey(passkey.credential_id, newCounter);
+    const user = await checkAssertion(ctx, credential, challenge.challenge, [config.publicOrigin], false, fail);
+    if (user instanceof Response) return user;
     const { token } = store.addDevice(user.id, { kind: "web", platform: "web", name: browserName(c.req.header("user-agent")), version: "" }, true);
     setSession(c, token);
     log("auth.ok", { user: user.username, method: "passkey", kind: "session" });
@@ -111,19 +174,7 @@ export function registerPasskeys(app: Hono<Env>, ctx: Ctx) {
   app.post("/api/passkey/register/options", async (c) => {
     const auth = session(c);
     if (auth instanceof Response) return auth;
-    const existing = store.passkeysOf(auth.user.id);
-    const options = await generateRegistrationOptions({
-      rpName: "Watchy",
-      rpID: config.rpId,
-      userID: new Uint8Array(Buffer.from(auth.user.webauthn_handle, "base64url")),
-      userName: auth.user.username,
-      userDisplayName: auth.user.username,
-      timeout: 60000,
-      attestationType: "none",
-      excludeCredentials: existing.map((p) => ({ id: p.credential_id, transports: p.transports ? p.transports.split(",") : undefined })),
-      authenticatorSelection: { residentKey: "required", userVerification: "preferred" },
-      supportedAlgorithmIDs: [-7, -257],
-    });
+    const options = await registrationOptions(ctx, auth.user, "preferred");
     setChallenge(c, store.addChallenge("register", options.challenge, auth.user.id));
     return c.json(options);
   });
@@ -136,29 +187,10 @@ export function registerPasskeys(app: Hono<Env>, ctx: Ctx) {
     if (!credential || typeof credential !== "object" || typeof credential.id !== "string") return err(c, 400, MSG.malformed);
     const challenge = takeChallenge(c, ctx, "register");
     if (!challenge || challenge.user_id !== auth.user.id) return err(c, 400, "That took too long. Try again.");
-    let result;
-    try {
-      result = await verifyRegistrationResponse({
-        response: credential,
-        expectedChallenge: challenge.challenge,
-        expectedOrigin: config.publicOrigin,
-        expectedRPID: config.rpId,
-        requireUserVerification: false,
-        supportedAlgorithmIDs: [-7, -257],
-      });
-    } catch {
-      return err(c, 400, "That passkey couldn't be added. Try again.");
-    }
-    if (!result.verified) return err(c, 400, "That passkey couldn't be added. Try again.");
-    const cred = result.registrationInfo.credential;
-    if (store.passkeyById(cred.id)) return err(c, 400, "That passkey is already added.");
     const name = cleanName(body?.name) || defaultName(c.req.header("user-agent"));
-    store.addPasskey({
-      credential_id: cred.id, user_id: auth.user.id, public_key: cred.publicKey, sign_count: cred.counter,
-      transports: (cred.transports ?? []).join(","), name,
-    });
-    log("passkey.added", { user: auth.user.username });
-    return c.json({ id: cred.id, name });
+    const saved = await savePasskey(ctx, auth.user, credential, challenge.challenge, [config.publicOrigin], false, name);
+    if (typeof saved === "string") return err(c, 400, saved);
+    return c.json(saved);
   });
 
   app.get("/api/passkeys", (c) => {

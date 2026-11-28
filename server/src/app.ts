@@ -9,6 +9,7 @@ import { createClientIp } from "./net.ts";
 import { createPasswords, type Passwords } from "./passwords.ts";
 import { FIFTEEN_MINUTES, createLimiter } from "./ratelimit.ts";
 import { registerApi } from "./routes/api.ts";
+import { registerNative } from "./routes/native.ts";
 import { registerPages } from "./routes/pages.ts";
 import { registerPasskeys } from "./routes/passkeys.ts";
 import type { Store } from "./store.ts";
@@ -78,6 +79,7 @@ export function createApp(opts: AppOptions) {
 
   registerApi(app, ctx);
   registerPasskeys(app, ctx);
+  registerNative(app, ctx);
   registerPages(app, ctx);
 
   app.notFound((c) => err(c, 404, "Not found."));
