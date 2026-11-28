@@ -1,0 +1,27 @@
+# Watchy
+
+Watchy lets you watch live hockey games on a TV, computer or browser. This repo holds the
+information all the Watchy apps share. The apps themselves are in their own repos.
+
+| Repo | What it holds |
+|---|---|
+| [watchy](https://github.com/htv-watchy/watchy) (this one) | User guide, backend contract |
+| [watchy-web](https://github.com/htv-watchy/watchy-web) | Next.js web app and self-hosted Docker image |
+| [watchy-tv](https://github.com/htv-watchy/watchy-tv) | Android TV (`android/`) and Samsung Tizen (`tizen/`) apps |
+| [watchy-app](https://github.com/htv-watchy/watchy-app) | Flutter desktop app (`mac/`: macOS, Windows, Linux), with mobile to come |
+
+## In this repo
+- [APPS.md](APPS.md): how to install and use the apps. The release notes in watchy-tv and
+  watchy-app link here.
+- [docs/pi-auth-service.md](docs/pi-auth-service.md): the `/auth/key` sign-in service on
+  `https://tv.zuxi.me` that every app signs in through.
+
+## Shared artwork
+Team logos, provider logos and matchup art live in `public/` in watchy-web, watchy-tv and
+watchy-app. Each repo has its own copy so it builds on its own. When you change the art,
+change it in all three.
+
+## Design
+- Figma: [Watchy](https://www.figma.com/design/p5OUFkxEnG3T8aSXC7Gpf9/Watchy), the shared palette and tokens every app uses.
+- Each app repo links its own Figma file in its README and `AGENTS.md`.
+- All files: the [HTV Watchy folder](https://www.figma.com/files/folder/700345167) in Figma.

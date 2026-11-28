@@ -1,0 +1,10 @@
+repo=mfan88/techne
+ref=main
+sha=252d504b9a5ddf7ffef67160ea7c572a63802eb3
+customized=watchy (agents specialized per repo; re-running install.sh overwrites them)
+profile=design(foundations),docs + token-exporter
+figma_server=plugin_figma_figma
+layers=none
+release=manual (GitHub Actions)
+mode=small
+tracker=local
