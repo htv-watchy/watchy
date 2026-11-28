@@ -7,17 +7,21 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'api.dart';
 import 'models.dart';
+import 'player_controls.dart';
 import 'streams.dart';
 import 'icons.dart';
 import 'ui.dart';
 
-/// Full-window live player. Up/Down switch streams, Space pauses, Esc goes back.
+/// Full-window live player. Desktop: Up/Down switch streams, Space pauses, Esc goes back.
+/// Phone and tablet: landscape, tap shows or hides the controls ([PhonePlayerControls]).
 class PlayerScreen extends StatefulWidget {
   final Api api;
   final ValueChanged<String?> onSignOut;
   final List<Channel> queue;
   final int index;
-  const PlayerScreen({super.key, required this.api, required this.onSignOut, required this.queue, required this.index});
+  /// Touch layout; defaults to iOS and Android.
+  final bool? touch;
+  const PlayerScreen({super.key, required this.api, required this.onSignOut, required this.queue, required this.index, this.touch});
   @override
   State<PlayerScreen> createState() => _PlayerScreenState();
 }
@@ -30,6 +34,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
   String? _error;
   bool _osd = true, _buffering = true, _playing = false, _started = false;
   Timer? _hide;
+  late final bool _touch = widget.touch ?? touchPlatform();
+  Duration _pos = Duration.zero, _dur = Duration.zero;
+  bool _locked = false;
 
   // Auto-recovery: the server's HLS muxer restarts when an upstream mirror hiccups
   // (same URL, back within ~1–2 s). Retry quietly instead of showing an error.
@@ -58,6 +65,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
     return streamUrl(ts, _format, now);
   }
 
+  static const _unavailable = 'Stream unavailable';
+  /// Desktop retries with Enter; touch shows a Retry button instead of the hint.
+  String? get _errorText => _error == _unavailable && !_touch ? '$_unavailable · press Enter to retry' : _error;
+
   void _log(String m) { if (kDebugMode) debugPrint('watchy: $m'); }
 
   @override
@@ -78,7 +89,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _player.stream.error.listen((e) { if (!_started || !_playing || _buffering) _onFailure('error: $e'); }),
       // A live stream never ends on its own: the source dropped.
       _player.stream.completed.listen((done) { if (done) _onFailure('source ended'); }),
+      if (_touch) ...[
+        _player.stream.position.listen((p) {
+          // Rebuild only while the scrubber is on screen.
+          if (mounted && _osd) { setState(() => _pos = p); } else { _pos = p; }
+        }),
+        _player.stream.duration.listen((d) { if (mounted) setState(() => _dur = d); }),
+      ],
     ]);
+    if (_touch) SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     _tune();
   }
 
@@ -139,7 +158,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   /// 401/403 on the stream: the existing /auth/key path, once per stable session.
   Future<void> _reauth(String reason) async {
-    if (_authTried) { setState(() { _error = 'Stream unavailable · press Enter to retry'; _buffering = false; }); return; }
+    if (_authTried) { setState(() { _error = _unavailable; _buffering = false; }); return; }
     _authTried = true;
     final gen = _gen;
     try {
@@ -159,7 +178,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final now = DateTime.now();
     _retryStart ??= now;
     if (now.difference(_retryStart!) > _window) {
-      setState(() { _error = 'Stream unavailable · press Enter to retry'; _buffering = false; });
+      setState(() { _error = _unavailable; _buffering = false; });
       return;
     }
     final wait = _backoff[_attempt.clamp(0, _backoff.length - 1)];
@@ -173,7 +192,21 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void _resetRetries() { _retry?.cancel(); _stable?.cancel(); _attempt = 0; _retryStart = null; }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Phones play in landscape (Figma 21:500); tablets keep whatever way they are held.
+    if (_touch && !_locked && MediaQuery.sizeOf(context).shortestSide < 600) {
+      _locked = true;
+      SystemChrome.setPreferredOrientations([DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
+    }
+  }
+
+  @override
   void dispose() {
+    if (_touch) {
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+      if (_locked) SystemChrome.setPreferredOrientations([]);
+    }
     _resetRetries();
     _hide?.cancel();
     for (final s in _subs) { s.cancel(); }
@@ -216,6 +249,40 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _showOsd();
   }
 
+  /// Touch: a tap on the picture shows the controls, or hides them if they are showing.
+  void _toggleOsd() {
+    if (!_osd) { _showOsd(); return; }
+    _hide?.cancel();
+    setState(() => _osd = false);
+  }
+
+  void _seek(Duration to) {
+    _player.seek(to);
+    setState(() => _pos = to);
+    _showOsd();
+  }
+
+  void _jump(int seconds) => _seek(seekTarget(_pos, _dur, seconds));
+
+  void _pick(Channel c) {
+    _i = widget.queue.indexOf(c);
+    _tune();
+    _focus.requestFocus();
+  }
+
+  Future<void> _options() async {
+    _hide?.cancel();
+    final prefs = widget.api.prefs;
+    final f = await showStreamFormatSheet(context, Streams.setting(prefs));
+    if (!mounted) return;
+    if (f != null && f != Streams.setting(prefs)) {
+      await Streams.setSetting(prefs, f);
+      if (mounted) _tune();
+    } else {
+      _showOsd();
+    }
+  }
+
   KeyEventResult _key(FocusNode _, KeyEvent e) {
     if (e is! KeyDownEvent) return KeyEventResult.ignored;
     final k = e.logicalKey;
@@ -230,7 +297,57 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   @override
   // Video UI is always Dark, whatever the app theme (tokens.md).
-  Widget build(BuildContext context) => AlwaysDark(child: Builder(builder: _build));
+  Widget build(BuildContext context) => AlwaysDark(child: Builder(builder: _touch ? _buildTouch : _build));
+
+  Widget _buildTouch(BuildContext context) {
+    const d = WatchyColors.dark;
+    final ready = _started && _error == null;
+    final shown = _osd || _error != null;
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: Focus(
+        focusNode: _focus,
+        autofocus: true,
+        onKeyEvent: _key,
+        child: Stack(fit: StackFit.expand, children: [
+          Video(controller: _video, controls: NoVideoControls, fill: Colors.black),
+          GestureDetector(behavior: HitTestBehavior.opaque, onTap: _toggleOsd),
+          if (_error == null && (!ready || _buffering)) IgnorePointer(child: Center(child: CircularProgressIndicator(color: d.text))),
+          IgnorePointer(
+            ignoring: !shown,
+            child: AnimatedOpacity(
+              opacity: shown ? 1 : 0,
+              duration: const Duration(milliseconds: 250),
+              child: GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onTap: _toggleOsd,
+                child: PhonePlayerControls(
+                  channel: _ch,
+                  index: _i,
+                  count: widget.queue.length,
+                  feeds: widget.queue.where((c) => c.game == _ch.game).toList(),
+                  error: _errorText,
+                  ready: ready,
+                  playing: _playing,
+                  position: _pos,
+                  duration: _dur,
+                  onBack: () => Navigator.of(context).pop(),
+                  onPlayPause: _togglePause,
+                  onBack10: () => _jump(-10),
+                  onForward10: () => _jump(10),
+                  onLive: () => _seek(_dur),
+                  onOptions: _options,
+                  onRetry: _tune,
+                  onSeek: _seek,
+                  onFeed: _pick,
+                ),
+              ),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
 
   Widget _build(BuildContext context) {
     const d = WatchyColors.dark;
@@ -266,7 +383,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                           const SizedBox(height: 8),
                           Text(_ch.game, style: context.type.title3),
                           const SizedBox(height: 4),
-                          Text(_error ?? '${_ch.provider}${widget.queue.length > 1 ? '  ·  ${_i + 1}/${widget.queue.length}  ·  ↑↓ change stream' : ''}',
+                          Text(_errorText ?? '${_ch.provider}${widget.queue.length > 1 ? '  ·  ${_i + 1}/${widget.queue.length}  ·  ↑↓ change stream' : ''}',
                               style: context.type.body.copyWith(color: _error != null ? d.error : d.dim)),
                         ]),
                       ),
@@ -285,7 +402,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                             backgroundColor: c.id == _ch.id ? d.accent : d.surfaceHi.withValues(alpha: .8),
                             side: BorderSide.none,
                             shape: const StadiumBorder(),
-                            onPressed: () { _i = widget.queue.indexOf(c); _tune(); _focus.requestFocus(); },
+                            onPressed: () => _pick(c),
                           ),
                       ]),
                     ),
