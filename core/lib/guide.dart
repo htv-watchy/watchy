@@ -45,7 +45,7 @@ class _GuideViewState extends State<GuideView> {
       for (final g in buildGames(widget.channels, widget.programmes))
         for (final c in g.feeds) (c, _dedupe((byCh[c.id] ?? [])..sort((a, b) => a.s.compareTo(b.s)))),
     ];
-    if (rows.isEmpty) return Center(child: Text('Nothing on right now', style: context.type.title3.copyWith(color: C.dim)));
+    if (rows.isEmpty) return Center(child: Text('Nothing on right now', style: context.type.title3.copyWith(color: context.c.dim)));
     final sel = _sel ?? (rows.first.$1, rows.first.$2.firstOrNull);
 
     return Padding(
@@ -55,18 +55,18 @@ class _GuideViewState extends State<GuideView> {
         LayoutBuilder(builder: (context, box) {
           final w = box.maxWidth - 280;
           return Row(children: [
-            SizedBox(width: 280, child: Text('TODAY', style: context.type.overline.copyWith(color: C.faint))),
+            SizedBox(width: 280, child: Text('TODAY', style: context.type.overline.copyWith(color: context.c.faint))),
             SizedBox(
               width: w,
               height: 30,
               child: Stack(children: [
                 for (var i = 0; i < _slots; i++)
-                  Positioned(left: w * i / _slots, top: 6, child: Text(fmtTime(from.add(_slot * i)), style: context.type.caption.copyWith(color: C.dim))),
+                  Positioned(left: w * i / _slots, top: 6, child: Text(fmtTime(from.add(_slot * i)), style: context.type.caption.copyWith(color: context.c.dim))),
               ]),
             ),
           ]);
         }),
-        const Divider(color: C.stroke, height: 12),
+        Divider(color: context.c.stroke, height: 12),
         Expanded(
           child: FocusTraversalGroup(
             policy: ReadingOrderTraversalPolicy(),
@@ -103,8 +103,8 @@ class _Detail extends StatelessWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(p?.title ?? c.game, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.type.title3),
       const SizedBox(height: 6),
-      Text(meta, style: context.type.body.copyWith(color: C.dim)),
-      if (p?.d != null) Text(p!.d!, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.type.body.copyWith(color: C.dim)),
+      Text(meta, style: context.type.body.copyWith(color: context.c.dim)),
+      if (p?.d != null) Text(p!.d!, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.type.body.copyWith(color: context.c.dim)),
     ]);
   }
 }
@@ -132,7 +132,7 @@ class _Row extends StatelessWidget {
               child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(channel.game, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.type.matchupS),
                 const SizedBox(height: 3),
-                Text(channel.provider, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.type.caption.copyWith(color: C.dim)),
+                Text(channel.provider, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.type.caption.copyWith(color: context.c.dim)),
               ]),
             ),
             const SizedBox(width: 12),
@@ -155,24 +155,25 @@ class _Row extends StatelessWidget {
                     onTap: () => onPlay(channel),
                     onFocus: (v) { if (v) onFocus(channel, p); },
                     radius: BorderRadius.circular(6),
-                    color: p != null && !p.soon && !now.isBefore(p.s) && now.isBefore(p.e) ? C.surfaceHi : C.surface,
-                    hoverColor: C.accent,
-                    hoverBorder: null,
-                    child: MouseRegion(
+                    color: p != null && !p.soon && !now.isBefore(p.s) && now.isBefore(p.e) ? context.c.surfaceHi : context.c.surface,
+                    hoverColor: context.c.accent,
+                    hoverForeground: context.c.onAccent,
+                    outline: false,
+                    builder: (context, on) => MouseRegion(
                       onEnter: (_) => onFocus(channel, p),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 12),
                         child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Text(p?.title ?? channel.game, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.type.matchupS),
                           const SizedBox(height: 3),
-                          Text(p == null ? 'Live stream' : p.soon ? 'Starting soon' : '${fmtTime(p.s)} – ${fmtTime(p.e)}', maxLines: 1, style: context.type.caption.copyWith(color: C.dim)),
+                          Text(p == null ? 'Live stream' : p.soon ? 'Starting soon' : '${fmtTime(p.s)} – ${fmtTime(p.e)}', maxLines: 1, style: context.type.caption.copyWith(color: on ? context.c.onAccent : context.c.dim)),
                         ]),
                       ),
                     ),
                   ),
                 ),
               if (!now.isBefore(from) && now.isBefore(to))
-                Positioned(left: x(now), top: -4, bottom: -4, width: 2, child: const IgnorePointer(child: ColoredBox(color: C.accent))),
+                Positioned(left: x(now), top: -4, bottom: -4, width: 2, child: IgnorePointer(child: ColoredBox(color: context.c.accent))),
             ]);
           }),
         ),

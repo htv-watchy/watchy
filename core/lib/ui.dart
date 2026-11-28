@@ -3,18 +3,51 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'assets.dart';
 import 'models.dart';
 
-class C {
-  static const bg = Color(0xFF0B0E13);
-  static const surface = Color(0xFF151A22);
-  static const surfaceHi = Color(0xFF1E2530);
-  static const stroke = Color(0xFF2A3240);
-  static const text = Color(0xFFF2F4F8);
-  static const dim = Color(0xFF9AA4B2);
-  static const faint = Color(0xFF5F6978);
-  static const accent = Color(0xFF4C8DFF);
-  static const accentDim = Color(0xFF1F3A66);
-  static const live = Color(0xFFE5484D);
-  static const soon = Color(0xFFF0A93B);
+/// Ice palette, Dark and Light (source: `watchy/tokens/watchy.tokens.json`, `color.dark` / `color.light`).
+/// Read it with `context.c.<role>`; the app theme picks Dark or Light (Settings → Appearance).
+class WatchyColors extends ThemeExtension<WatchyColors> {
+  final Color bg, surface, surfaceHi, stroke, strokeStrong, text, dim, faint, accent, accentDim, onAccent;
+  final Color live, onLive, soon, onSoon, error, focus, scrim;
+
+  const WatchyColors({
+    required this.bg, required this.surface, required this.surfaceHi, required this.stroke, required this.strokeStrong,
+    required this.text, required this.dim, required this.faint, required this.accent, required this.accentDim, required this.onAccent,
+    required this.live, required this.onLive, required this.soon, required this.onSoon, required this.error, required this.focus, required this.scrim,
+  });
+
+  static const dark = WatchyColors(
+    bg: Color(0xFF0A0F16), surface: Color(0xFF121A24), surfaceHi: Color(0xFF1B2533), stroke: Color(0xFF2B3748), strokeStrong: Color(0xFF6B7A8E),
+    text: Color(0xFFEEF4FA), dim: Color(0xFFA3B1C2), faint: Color(0xFF8391A3), accent: Color(0xFF5AB4FF), accentDim: Color(0xFF173A5E), onAccent: Color(0xFF04111F),
+    live: Color(0xFFFF4D5E), onLive: Color(0xFF0A0F16), soon: Color(0xFFFFB547), onSoon: Color(0xFF0A0F16), error: Color(0xFFFF4D5E), focus: Color(0xFFEEF4FA), scrim: Color(0x990A0F16),
+  );
+
+  static const light = WatchyColors(
+    bg: Color(0xFFF4F7FA), surface: Color(0xFFFFFFFF), surfaceHi: Color(0xFFE8EDF3), stroke: Color(0xFFD3DBE5), strokeStrong: Color(0xFF7A889B),
+    text: Color(0xFF0A0F16), dim: Color(0xFF3F4C5E), faint: Color(0xFF566376), accent: Color(0xFF0B6BC4), accentDim: Color(0xFFD8E9FA), onAccent: Color(0xFFFFFFFF),
+    live: Color(0xFFD42A3C), onLive: Color(0xFFFFFFFF), soon: Color(0xFFFFB547), onSoon: Color(0xFF0A0F16), error: Color(0xFFB81F2D), focus: Color(0xFF0A0F16), scrim: Color(0x990A0F16),
+  );
+
+  static WatchyColors forBrightness(Brightness b) => b == Brightness.light ? light : dark;
+
+  static WatchyColors of(BuildContext context) => Theme.of(context).extension<WatchyColors>() ?? dark;
+
+  @override
+  WatchyColors copyWith() => this;
+  @override
+  WatchyColors lerp(WatchyColors? o, double t) {
+    if (o == null) return this;
+    Color l(Color a, Color b) => Color.lerp(a, b, t)!;
+    return WatchyColors(
+      bg: l(bg, o.bg), surface: l(surface, o.surface), surfaceHi: l(surfaceHi, o.surfaceHi), stroke: l(stroke, o.stroke), strokeStrong: l(strokeStrong, o.strokeStrong),
+      text: l(text, o.text), dim: l(dim, o.dim), faint: l(faint, o.faint), accent: l(accent, o.accent), accentDim: l(accentDim, o.accentDim), onAccent: l(onAccent, o.onAccent),
+      live: l(live, o.live), onLive: l(onLive, o.onLive), soon: l(soon, o.soon), onSoon: l(onSoon, o.onSoon), error: l(error, o.error), focus: l(focus, o.focus), scrim: l(scrim, o.scrim),
+    );
+  }
+}
+
+/// Shorthand for the current palette: `context.c.accent`.
+extension WatchyColorsContext on BuildContext {
+  WatchyColors get c => WatchyColors.of(this);
 }
 
 /// Barlow Condensed SemiBold: titles and game matchups. PT Sans: everything else (the theme default).
@@ -67,16 +100,37 @@ extension WatchyTypeContext on BuildContext {
   WatchyType get type => WatchyType.of(this);
 }
 
-ThemeData watchyTheme([WatchyType? type]) => ThemeData(
-      brightness: Brightness.dark,
-      fontFamily: bodyFont,
-      scaffoldBackgroundColor: C.bg,
-      colorScheme: const ColorScheme.dark(primary: C.accent, surface: C.surface, onSurface: C.text),
-      focusColor: C.accent.withValues(alpha: .25),
-      textTheme: const TextTheme(bodyMedium: TextStyle(color: C.text)),
-      tooltipTheme: const TooltipThemeData(decoration: BoxDecoration(color: C.surfaceHi, borderRadius: BorderRadius.all(Radius.circular(6)))),
-      extensions: [type ?? WatchyType.desktop],
-    );
+ThemeData watchyTheme([Brightness brightness = Brightness.dark, WatchyType? type]) {
+  final p = WatchyColors.forBrightness(brightness);
+  final scheme = brightness == Brightness.light
+      ? ColorScheme.light(primary: p.accent, onPrimary: p.onAccent, surface: p.surface, onSurface: p.text, error: p.error)
+      : ColorScheme.dark(primary: p.accent, onPrimary: p.onAccent, surface: p.surface, onSurface: p.text, error: p.error);
+  return ThemeData(
+    brightness: brightness,
+    fontFamily: bodyFont,
+    scaffoldBackgroundColor: p.bg,
+    colorScheme: scheme,
+    focusColor: p.accent.withValues(alpha: .25),
+    textTheme: TextTheme(bodyMedium: TextStyle(color: p.text)),
+    iconTheme: IconThemeData(color: p.text),
+    tooltipTheme: TooltipThemeData(decoration: BoxDecoration(color: p.surfaceHi, borderRadius: const BorderRadius.all(Radius.circular(6))), textStyle: TextStyle(color: p.text)),
+    dialogTheme: DialogThemeData(backgroundColor: p.surface),
+    progressIndicatorTheme: ProgressIndicatorThemeData(color: p.accent),
+    extensions: [p, type ?? WatchyType.desktop],
+  );
+}
+
+/// Pins the Dark palette for its subtree. The player and anything drawn over video or artwork
+/// (matchup tiles, brand strips) stay Dark in every app theme (tokens.md: "video UI is always Dark").
+class AlwaysDark extends StatelessWidget {
+  final Widget child;
+  const AlwaysDark({super.key, required this.child});
+  @override
+  Widget build(BuildContext context) => Theme(
+        data: watchyTheme(Brightness.dark, WatchyType.of(context)),
+        child: DefaultTextStyle.merge(style: TextStyle(color: WatchyColors.dark.text), child: IconTheme.merge(data: IconThemeData(color: WatchyColors.dark.text), child: child)),
+      );
+}
 
 String fmtTime(DateTime t) {
   final h = t.hour % 12 == 0 ? 12 : t.hour % 12;
@@ -87,7 +141,7 @@ class Wordmark extends StatelessWidget {
   final double size;
   const Wordmark({super.key, this.size = 30});
   @override
-  Widget build(BuildContext context) => Text('watchy', style: TextStyle(fontFamily: 'Anxler', fontSize: size, color: C.text, height: 1));
+  Widget build(BuildContext context) => Text('watchy', style: TextStyle(fontFamily: 'Anxler', fontSize: size, color: context.c.text, height: 1));
 }
 
 class LiveBadge extends StatelessWidget {
@@ -96,8 +150,8 @@ class LiveBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-        decoration: BoxDecoration(color: live ? C.live : C.soon, borderRadius: BorderRadius.circular(4)),
-        child: Text(live ? 'LIVE' : 'SOON', style: context.type.badge.copyWith(color: live ? C.text : C.bg)),
+        decoration: BoxDecoration(color: live ? context.c.live : context.c.soon, borderRadius: BorderRadius.circular(4)),
+        child: Text(live ? 'LIVE' : 'SOON', style: context.type.badge.copyWith(color: live ? context.c.onLive : context.c.onSoon)),
       );
 }
 
@@ -120,13 +174,13 @@ class ProviderAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget initials() => Center(child: Text(_initials, style: context.type.labelXS.copyWith(fontSize: size / 2.8, color: C.text)));
+    Widget initials() => Center(child: Text(_initials, style: context.type.labelXS.copyWith(fontSize: size / 2.8, color: context.c.text)));
     final logo = providerLogo(provider);
     return Container(
       width: size,
       height: size,
       clipBehavior: Clip.antiAlias,
-      decoration: const BoxDecoration(shape: BoxShape.circle, color: C.stroke),
+      decoration: BoxDecoration(shape: BoxShape.circle, color: context.c.stroke),
       child: logo == null ? initials() : assetImage(logo, fallback: initials),
     );
   }
@@ -138,32 +192,38 @@ class MatchupArt extends StatelessWidget {
   const MatchupArt(this.game, {super.key});
   @override
   Widget build(BuildContext context) {
-    Widget pair() => Container(
-          color: C.surfaceHi,
+    Widget pair(BuildContext context) => Container(
+          color: context.c.surfaceHi,
           alignment: Alignment.center,
           child: isTeam(game.away) && isTeam(game.home)
               ? Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                   SizedBox(width: 72, height: 72, child: assetImage(teamLogo(game.away)!, fit: BoxFit.contain)),
-                  Padding(padding: const EdgeInsets.symmetric(horizontal: 18), child: Text('@', style: context.type.title3.copyWith(color: C.faint))),
+                  Padding(padding: const EdgeInsets.symmetric(horizontal: 18), child: Text('@', style: context.type.title3.copyWith(color: context.c.faint))),
                   SizedBox(width: 72, height: 72, child: assetImage(teamLogo(game.home)!, fit: BoxFit.contain)),
                 ])
               : const Wordmark(size: 34),
         );
     final img = matchupImage(game.away, game.home);
-    return img == null ? pair() : assetImage(img, fallback: pair);
+    return AlwaysDark(child: Builder(builder: (context) => img == null ? pair(context) : assetImage(img, fallback: () => pair(context))));
   }
 }
 
 /// Hover/focus feedback for clickable cards: lifts and outlines.
 class Pressable extends StatefulWidget {
-  final Widget child;
+  /// Use [child], or [builder] when the content needs the hover/focus state (e.g. a dim caption that turns `onAccent`).
+  final Widget? child;
+  final Widget Function(BuildContext context, bool on)? builder;
   final VoidCallback onTap;
   final BorderRadius radius;
-  final Color color, hoverColor;
-  final Color? hoverBorder;
+  /// Default to the palette's surface, surfaceHi and focus colours.
+  final Color? color, hoverColor, hoverBorder;
+  /// Text and icon colour while hovered or focused (e.g. `onAccent` when [hoverColor] is the accent).
+  final Color? hoverForeground;
+  /// Draw the 2 px hover/focus outline.
+  final bool outline;
   final bool autofocus;
   final ValueChanged<bool>? onFocus;
-  const Pressable({super.key, required this.child, required this.onTap, this.radius = const BorderRadius.all(Radius.circular(12)), this.color = C.surface, this.hoverColor = C.surfaceHi, this.hoverBorder = C.text, this.autofocus = false, this.onFocus});
+  const Pressable({super.key, this.child, this.builder, required this.onTap, this.radius = const BorderRadius.all(Radius.circular(12)), this.color, this.hoverColor, this.hoverBorder, this.hoverForeground, this.outline = true, this.autofocus = false, this.onFocus}) : assert(child != null || builder != null);
   @override
   State<Pressable> createState() => _PressableState();
 }
@@ -173,6 +233,12 @@ class _PressableState extends State<Pressable> {
   @override
   Widget build(BuildContext context) {
     final on = _hover || _focus;
+    final c = context.c, w = widget;
+    final outline = on && w.outline;
+    var child = w.builder?.call(context, on) ?? w.child!;
+    if (on && w.hoverForeground != null) {
+      child = DefaultTextStyle.merge(style: TextStyle(color: w.hoverForeground), child: IconTheme.merge(data: IconThemeData(color: w.hoverForeground), child: child));
+    }
     return FocusableActionDetector(
       autofocus: widget.autofocus,
       mouseCursor: SystemMouseCursors.click,
@@ -194,12 +260,12 @@ class _PressableState extends State<Pressable> {
             duration: const Duration(milliseconds: 140),
             clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
-              color: on ? widget.hoverColor : widget.color,
-              borderRadius: widget.radius,
-              border: Border.all(color: on && widget.hoverBorder != null ? widget.hoverBorder! : C.stroke, width: on && widget.hoverBorder != null ? 2 : 1),
+              color: on ? w.hoverColor ?? c.surfaceHi : w.color ?? c.surface,
+              borderRadius: w.radius,
+              border: Border.all(color: outline ? w.hoverBorder ?? c.focus : c.stroke, width: outline ? 2 : 1),
               boxShadow: on ? const [BoxShadow(color: Color(0x66000000), blurRadius: 18, offset: Offset(0, 8))] : null,
             ),
-            child: widget.child,
+            child: child,
           ),
         ),
       ),

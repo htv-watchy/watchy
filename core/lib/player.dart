@@ -229,7 +229,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  // Video UI is always Dark, whatever the app theme (tokens.md).
+  Widget build(BuildContext context) => AlwaysDark(child: Builder(builder: _build));
+
+  Widget _build(BuildContext context) {
+    const d = WatchyColors.dark;
     final ready = _started && _error == null;
     final sameGame = widget.queue.where((c) => c.game == _ch.game).toList();
     return Scaffold(
@@ -245,7 +249,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
             onTap: _togglePause,
             child: Stack(fit: StackFit.expand, children: [
               Video(controller: _video, controls: NoVideoControls, fill: Colors.black),
-              if (_error == null && (!ready || _buffering)) const Center(child: CircularProgressIndicator(color: C.text)),
+              if (_error == null && (!ready || _buffering)) Center(child: CircularProgressIndicator(color: d.text)),
               AnimatedOpacity(
                 opacity: _osd || _error != null ? 1 : 0,
                 duration: const Duration(milliseconds: 250),
@@ -254,7 +258,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   Positioned(
                     left: 28, top: 24, right: 28,
                     child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      IconButton(tooltip: 'Back (Esc)', onPressed: () => Navigator.of(context).pop(), icon: const Icon(Ph.back, color: C.text, size: 20)),
+                      IconButton(tooltip: 'Back (Esc)', onPressed: () => Navigator.of(context).pop(), icon: Icon(Ph.back, color: d.text, size: 20)),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -263,11 +267,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
                           Text(_ch.game, style: context.type.title3),
                           const SizedBox(height: 4),
                           Text(_error ?? '${_ch.provider}${widget.queue.length > 1 ? '  ·  ${_i + 1}/${widget.queue.length}  ·  ↑↓ change stream' : ''}',
-                              style: context.type.body.copyWith(color: _error != null ? C.live : C.dim)),
+                              style: context.type.body.copyWith(color: _error != null ? d.error : d.dim)),
                         ]),
                       ),
                       if (ready)
-                        IconButton(tooltip: 'Play/Pause (Space)', onPressed: _togglePause, icon: Icon(_playing ? Ph.pause : Ph.play, color: C.text, size: 20)),
+                        IconButton(tooltip: 'Play/Pause (Space)', onPressed: _togglePause, icon: Icon(_playing ? Ph.pause : Ph.play, color: d.text, size: 20)),
                     ]),
                   ),
                   if (sameGame.length > 1)
@@ -277,8 +281,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
                         for (final c in sameGame)
                           ActionChip(
                             avatar: ProviderAvatar(c.provider, size: 22),
-                            label: Text(c.provider),
-                            backgroundColor: c.id == _ch.id ? C.accent : const Color(0xCC1E2530),
+                            label: Text(c.provider, style: TextStyle(color: c.id == _ch.id ? d.onAccent : d.text)),
+                            backgroundColor: c.id == _ch.id ? d.accent : d.surfaceHi.withValues(alpha: .8),
                             side: BorderSide.none,
                             shape: const StadiumBorder(),
                             onPressed: () { _i = widget.queue.indexOf(c); _tune(); _focus.requestFocus(); },

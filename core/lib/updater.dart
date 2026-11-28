@@ -63,9 +63,9 @@ Future<void> installUpdate(BuildContext context, Update u) async {
     context: context,
     barrierDismissible: false,
     builder: (_) => AlertDialog(
-      backgroundColor: C.surface,
+      backgroundColor: context.c.surface,
       content: Row(children: [
-        const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: C.accent)),
+        SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: context.c.accent)),
         const SizedBox(width: 18),
         Expanded(child: ValueListenableBuilder(valueListenable: status, builder: (_, s, __) => Text(s))),
       ]),

@@ -45,14 +45,16 @@ void main() {
     expect(parseXmltvTime('20261022130000 +0000')!.millisecondsSinceEpoch, 1792674000000);
   });
 
-  Widget frame(Widget child) => MaterialApp(
+  Widget frame(Brightness b, Widget child) => MaterialApp(
         debugShowCheckedModeBanner: false,
-        theme: watchyTheme(),
+        theme: watchyTheme(b),
         home: Scaffold(body: child),
       );
 
-  for (final screen in ['home', 'guide']) {
-    testWidgets(screen, tags: ['golden'], (t) async {
+  // Dark goldens keep their names; Light ones get a `_light` suffix.
+  for (final (b, screen) in [for (final b in Brightness.values) for (final s in ['home', 'guide']) (b, s)]) {
+    final name = b == Brightness.dark ? screen : '${screen}_light';
+    testWidgets(name, tags: ['golden'], (t) async {
       t.view.physicalSize = const Size(2880, 1800);
       t.view.devicePixelRatio = 2;
       addTearDown(t.view.reset);
@@ -60,8 +62,8 @@ void main() {
           ? HomeView(games: buildGames(channels, programmes), onPlay: (_) {})
           : GuideView(channels: channels, programmes: programmes, onPlay: (_) {});
       await t.runAsync(() async {
-        await t.pumpWidget(frame(Column(children: [
-          Padding(padding: const EdgeInsets.fromLTRB(36, 22, 36, 10), child: Row(children: [const Wordmark(size: 28), const SizedBox(width: 32), Text('Home      Guide', style: WatchyType.desktop.label.copyWith(color: C.dim))])),
+        await t.pumpWidget(frame(b, Column(children: [
+          Padding(padding: const EdgeInsets.fromLTRB(36, 22, 36, 10), child: Row(children: [const Wordmark(size: 28), const SizedBox(width: 32), Text('Home      Guide', style: WatchyType.desktop.label.copyWith(color: WatchyColors.forBrightness(b).dim))])),
           Expanded(child: body),
         ])));
         for (final e in find.byType(Image).evaluate()) {
@@ -70,7 +72,7 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 300));
       });
       await t.pumpAndSettle();
-      await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/$screen.png'));
+      await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/$name.png'));
     });
   }
 }

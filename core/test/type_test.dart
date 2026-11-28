@@ -39,7 +39,7 @@ void main() {
 
   testWidgets('context.type follows the theme, default desktop', (t) async {
     late WatchyType got;
-    await t.pumpWidget(MaterialApp(theme: watchyTheme(WatchyType.phone), home: Builder(builder: (c) { got = c.type; return const SizedBox(); })));
+    await t.pumpWidget(MaterialApp(theme: watchyTheme(Brightness.dark, WatchyType.phone), home: Builder(builder: (c) { got = c.type; return const SizedBox(); })));
     expect(got.title1.fontSize, 28);
     await t.pumpWidget(MaterialApp(theme: ThemeData(), home: Builder(builder: (c) { got = c.type; return const SizedBox(); })));
     await t.pumpAndSettle();

@@ -32,10 +32,11 @@ class _SetupScreenState extends State<SetupScreen> {
   InputDecoration _deco(String hint) => InputDecoration(
         hintText: hint,
         filled: true,
-        fillColor: C.bg,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: C.stroke)),
-        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: C.stroke)),
-        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: C.accent, width: 2)),
+        hintStyle: TextStyle(color: context.c.faint),
+        fillColor: context.c.bg,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: context.c.stroke)),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: context.c.stroke)),
+        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: context.c.accent, width: 2)),
       );
 
   @override
@@ -44,24 +45,24 @@ class _SetupScreenState extends State<SetupScreen> {
           child: Container(
             width: 460,
             padding: const EdgeInsets.fromLTRB(40, 40, 40, 36),
-            decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(20), border: Border.all(color: C.stroke)),
+            decoration: BoxDecoration(color: context.c.surface, borderRadius: BorderRadius.circular(20), border: Border.all(color: context.c.stroke)),
             child: AutofillGroup(
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 const Wordmark(size: 44),
                 const SizedBox(height: 10),
-                Text('Sign in with your Watchy account', style: context.type.body.copyWith(color: C.dim), textAlign: TextAlign.center),
+                Text('Sign in with your Watchy account', style: context.type.body.copyWith(color: context.c.dim), textAlign: TextAlign.center),
                 const SizedBox(height: 28),
                 TextField(controller: _user, autofocus: widget.api.username.isEmpty, textInputAction: TextInputAction.next, autofillHints: const [AutofillHints.username], style: context.type.bodyL, decoration: _deco('Username')),
                 const SizedBox(height: 12),
                 TextField(controller: _pass, autofocus: widget.api.username.isNotEmpty, obscureText: true, onSubmitted: (_) => _go(), autofillHints: const [AutofillHints.password], style: context.type.bodyL, decoration: _deco('Password')),
-                SizedBox(height: 34, child: Center(child: Text(_error ?? '', style: context.type.bodyS.copyWith(color: C.live)))),
+                SizedBox(height: 34, child: Center(child: Text(_error ?? '', style: context.type.bodyS.copyWith(color: context.c.error)))),
                 SizedBox(
                   width: double.infinity,
                   height: 46,
                   child: FilledButton(
                     onPressed: _busy ? null : _go,
-                    style: FilledButton.styleFrom(backgroundColor: C.accent, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
-                    child: Text(_busy ? 'Signing in…' : 'Sign in', style: context.type.label.copyWith(color: C.text)),
+                    style: FilledButton.styleFrom(backgroundColor: context.c.accent, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
+                    child: Text(_busy ? 'Signing in…' : 'Sign in', style: context.type.label.copyWith(color: context.c.onAccent)),
                   ),
                 ),
               ]),

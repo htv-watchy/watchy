@@ -16,7 +16,7 @@ class HomeView extends StatelessWidget {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Text(error != null ? "Can't reach the stream server" : 'No live games right now', style: context.type.title3),
           const SizedBox(height: 10),
-          Text(error ?? 'Games appear here when they start. This window refreshes automatically.', style: context.type.body.copyWith(color: C.dim)),
+          Text(error ?? 'Games appear here when they start. This window refreshes automatically.', style: context.type.body.copyWith(color: context.c.dim)),
         ]),
       );
     }
@@ -51,12 +51,15 @@ class _GameRow extends StatelessWidget {
         child: Pressable(
           autofocus: autofocus,
           onTap: () => onPlay(g.feeds.first),
-          child: Stack(fit: StackFit.expand, children: [
-            MatchupArt(g),
-            const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.bottomCenter, end: Alignment(0, .2), colors: [Color(0xE60B0E13), Color(0x000B0E13)]))),
-            Positioned(left: 12, top: 12, child: LiveBadge(g.live)),
-            Positioned(left: 14, bottom: 12, child: Row(children: [const Icon(Ph.play, size: 20), const SizedBox(width: 4), Text('Watch', style: context.type.label)])),
-          ]),
+          // Artwork tile: Dark in both themes.
+          child: AlwaysDark(
+            child: Stack(fit: StackFit.expand, children: [
+              MatchupArt(g),
+              const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.bottomCenter, end: Alignment(0, .2), colors: [Color(0xE60A0F16), Color(0x000A0F16)]))),
+              Positioned(left: 12, top: 12, child: LiveBadge(g.live)),
+              Positioned(left: 14, bottom: 12, child: Row(children: [const Icon(Ph.play, size: 20), const SizedBox(width: 4), Text('Watch', style: context.type.label)])),
+            ]),
+          ),
         ),
       ),
       const SizedBox(width: 28),
@@ -65,9 +68,9 @@ class _GameRow extends StatelessWidget {
           const SizedBox(height: 4),
           Text(g.title, style: context.type.title2),
           const SizedBox(height: 6),
-          Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.type.body.copyWith(color: C.dim)),
+          Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.type.body.copyWith(color: context.c.dim)),
           const SizedBox(height: 18),
-          Text('${g.feeds.length} ${g.feeds.length == 1 ? 'STREAM' : 'STREAMS'}', style: context.type.overline.copyWith(color: C.faint)),
+          Text('${g.feeds.length} ${g.feeds.length == 1 ? 'STREAM' : 'STREAMS'}', style: context.type.overline.copyWith(color: context.c.faint)),
           const SizedBox(height: 10),
           Wrap(spacing: 10, runSpacing: 10, children: [for (final c in g.feeds) _FeedChip(c, () => onPlay(c))]),
         ]),
@@ -86,18 +89,19 @@ class _FeedChip extends StatelessWidget {
     final showRole = role != Role.other && !RegExp(r'\b(home|away)\b', caseSensitive: false).hasMatch(c.provider);
     return Pressable(
       onTap: onTap,
-      color: C.surfaceHi,
-      hoverColor: C.accent,
-      hoverBorder: null,
+      color: context.c.surfaceHi,
+      hoverColor: context.c.accent,
+      hoverForeground: context.c.onAccent,
+      outline: false,
       radius: BorderRadius.circular(10),
-      child: Padding(
+      builder: (context, on) => Padding(
         padding: const EdgeInsets.fromLTRB(8, 8, 16, 8),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           ProviderAvatar(c.provider, size: 32),
           const SizedBox(width: 10),
           Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
             Text(c.provider, style: context.type.labelS),
-            if (showRole) Text(role == Role.home ? 'Home feed' : 'Away feed', style: context.type.caption.copyWith(color: C.dim)),
+            if (showRole) Text(role == Role.home ? 'Home feed' : 'Away feed', style: context.type.caption.copyWith(color: on ? context.c.onAccent : context.c.dim)),
           ]),
         ]),
       ),

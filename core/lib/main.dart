@@ -16,7 +16,9 @@ import 'ui.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
-  final api = Api(await SharedPreferences.getInstance());
+  final prefs = await SharedPreferences.getInstance();
+  appearance.value = AppearanceSetting.read(prefs);
+  final api = Api(prefs);
   runApp(WatchyApp(api));
 }
 
@@ -32,14 +34,20 @@ class _WatchyAppState extends State<WatchyApp> {
   String? _setupError;
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-        title: 'Watchy',
-        debugShowCheckedModeBanner: false,
-        theme: watchyTheme(),
-        builder: (context, child) => Theme(data: Theme.of(context).copyWith(extensions: [WatchyType.forWidth(MediaQuery.sizeOf(context).width)]), child: child!),
-        home: _ready
-            ? Shell(api: widget.api, onSignOut: (e) => setState(() { widget.api.signOut(); _setupError = e; _ready = false; }))
-            : SetupScreen(api: widget.api, error: _setupError, onDone: () => setState(() => _ready = true)),
+  Widget build(BuildContext context) => ValueListenableBuilder<Appearance>(
+        valueListenable: appearance,
+        builder: (context, mode, _) => MaterialApp(
+          title: 'Watchy',
+          debugShowCheckedModeBanner: false,
+          theme: watchyTheme(Brightness.light),
+          darkTheme: watchyTheme(Brightness.dark),
+          themeMode: mode.mode,
+          // copyWith(extensions:) replaces them all, so keep the palette next to the width-based type roles.
+          builder: (context, child) => Theme(data: Theme.of(context).copyWith(extensions: [WatchyType.forWidth(MediaQuery.sizeOf(context).width), WatchyColors.of(context)]), child: child!),
+          home: _ready
+              ? Shell(api: widget.api, onSignOut: (e) => setState(() { widget.api.signOut(); _setupError = e; _ready = false; }))
+              : SetupScreen(api: widget.api, error: _setupError, onDone: () => setState(() => _ready = true)),
+        ),
       );
 }
 
@@ -108,6 +116,7 @@ class _ShellState extends State<Shell> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.c;
     Widget tab(String label, int i) {
       final sel = _tab == i;
       return Padding(
@@ -115,8 +124,8 @@ class _ShellState extends State<Shell> {
         child: TextButton(
           onPressed: () => setState(() => _tab = i),
           style: TextButton.styleFrom(
-            backgroundColor: sel ? C.surfaceHi : Colors.transparent,
-            foregroundColor: sel ? C.text : C.dim,
+            backgroundColor: sel ? c.surfaceHi : Colors.transparent,
+            foregroundColor: sel ? c.text : c.dim,
             shape: const StadiumBorder(),
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
             textStyle: context.type.label,
@@ -142,22 +151,22 @@ class _ShellState extends State<Shell> {
                 padding: const EdgeInsets.only(right: 16),
                 child: FilledButton.icon(
                   onPressed: () => installUpdate(context, _update!),
-                  style: FilledButton.styleFrom(backgroundColor: C.accent, foregroundColor: C.text),
+                  style: FilledButton.styleFrom(backgroundColor: c.accent, foregroundColor: c.onAccent),
                   icon: const Icon(Ph.update, size: 20),
                   label: Text('Update to ${_update!.version}'),
                 ),
               ),
-            if (_error != null) Padding(padding: const EdgeInsets.only(right: 16), child: Text(_error!, style: context.type.bodyS.copyWith(color: C.live))),
-            Text(fmtTime(DateTime.now()), style: context.type.body.copyWith(color: C.dim)),
+            if (_error != null) Padding(padding: const EdgeInsets.only(right: 16), child: Text(_error!, style: context.type.bodyS.copyWith(color: c.error))),
+            Text(fmtTime(DateTime.now()), style: context.type.body.copyWith(color: c.dim)),
             const SizedBox(width: 8),
-            IconButton(tooltip: 'Refresh', onPressed: _load, icon: const Icon(Ph.retry, color: C.dim, size: 20)),
-            IconButton(tooltip: 'Settings', onPressed: () => showSettings(context, widget.api.prefs), icon: const Icon(Ph.settings, color: C.dim, size: 20)),
-            IconButton(tooltip: 'Sign out', onPressed: () => widget.onSignOut(null), icon: const Icon(Ph.signOut, color: C.dim, size: 20)),
+            IconButton(tooltip: 'Refresh', onPressed: _load, icon: Icon(Ph.retry, color: c.dim, size: 20)),
+            IconButton(tooltip: 'Settings', onPressed: () => showSettings(context, widget.api.prefs), icon: Icon(Ph.settings, color: c.dim, size: 20)),
+            IconButton(tooltip: 'Sign out', onPressed: () => widget.onSignOut(null), icon: Icon(Ph.signOut, color: c.dim, size: 20)),
           ]),
         ),
         Expanded(
           child: live == null
-              ? const Center(child: CircularProgressIndicator(color: C.accent))
+              ? Center(child: CircularProgressIndicator(color: c.accent))
               : _tab == 0
                   ? HomeView(games: live, error: _error, onPlay: _play)
                   : GuideView(channels: _channels!, programmes: _guide, onPlay: _play),
