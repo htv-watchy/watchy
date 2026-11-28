@@ -91,6 +91,8 @@ test("/authorize shows the Split sign-in when signed out, then asks before conti
   assert.match(html, /Signed in as alice/);
   assert.match(html, /macOS · Watchy app/);
   assert.match(res.headers.get("content-security-policy") ?? "", /form-action 'self' watchy:/);
+  // "no-referrer" would make browsers post Continue with "Origin: null", which POST /authorize refuses.
+  assert.equal(res.headers.get("referrer-policy"), "same-origin");
 });
 
 test("Continue hands a code back that the app exchanges with its verifier", async () => {

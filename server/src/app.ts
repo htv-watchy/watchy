@@ -65,7 +65,9 @@ export function createApp(opts: AppOptions) {
     // Everything is no-store except what a route marks cacheable (the fonts).
     if (!c.res.headers.has("Cache-Control")) c.header("Cache-Control", "no-store");
     c.header("X-Content-Type-Options", "nosniff");
-    c.header("Referrer-Policy", "no-referrer");
+    // "same-origin", not "no-referrer": with no-referrer browsers send "Origin: null" on our own form
+    // posts (Continue on /authorize), and sameOrigin() then rejects them. Other sites still get no referrer.
+    c.header("Referrer-Policy", "same-origin");
     c.header("X-Frame-Options", "DENY");
   });
 
