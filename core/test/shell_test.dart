@@ -68,6 +68,9 @@ void main() {
     expect(find.text('marcus'), findsOneWidget);
     expect(find.byType(Wordmark),
         findsNothing); // phone Settings has its own title
+    await t.scrollUntilVisible(find.text('Sign out'), 200,
+        scrollable: find.byType(Scrollable).last);
+    await t.pump();
     await t.tap(find.text('Sign out'));
     expect(signOuts, [null]);
   });
@@ -101,6 +104,26 @@ void main() {
     await t.pump();
     expect(Streams.setting(prefs),
         StreamFormat.values.firstWhere((f) => f.label == 'MPEG-TS'));
+  });
+
+  testWidgets('Favourite team picker saves the team and None clears it', (t) async {
+    await pumpShell(t, const Size(390, 844));
+    await t.tap(find.bySemanticsLabel('Settings'));
+    await t.pump();
+    final field = find.bySemanticsLabel('Favourite team, none');
+    await t.ensureVisible(field);
+    await t.pump();
+    await t.tap(field);
+    await t.pumpAndSettle();
+    await t.scrollUntilVisible(find.text('Canucks'), 200, scrollable: find.byType(Scrollable).last);
+    await t.tap(find.text('Canucks'));
+    await t.pumpAndSettle();
+    expect(FavouriteTeam.read(prefs), 'VAN');
+    await t.tap(find.bySemanticsLabel('Favourite team, Canucks'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('None'));
+    await t.pumpAndSettle();
+    expect(FavouriteTeam.read(prefs), isNull);
   });
 
   test('Theme hint names the device and the current platform appearance', () {

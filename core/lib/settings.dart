@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'assets.dart';
 import 'auth.dart' show authOrigin;
 import 'icons.dart';
 import 'nav.dart';
@@ -45,6 +46,17 @@ class AppearanceSetting {
   static const key = 'appearance';
   static Appearance read(SharedPreferences prefs) => Appearance.values.asNameMap()[prefs.getString(key)] ?? Appearance.system;
   static Future<void> write(SharedPreferences prefs, Appearance a) => prefs.setString(key, a.name);
+}
+
+/// Settings → Home → Favourite team (pref `favouriteTeam`, an NHL code; unset hides the Home team rail).
+class FavouriteTeam {
+  static const key = 'favouriteTeam';
+  static String? read(SharedPreferences prefs) {
+    final t = prefs.getString(key);
+    return isTeam(t) ? t : null;
+  }
+
+  static Future<void> write(SharedPreferences prefs, String? team) => team == null ? prefs.remove(key) : prefs.setString(key, team);
 }
 
 /// The current Appearance; `WatchyApp` rebuilds its theme when it changes.
@@ -167,6 +179,17 @@ class _SettingsViewState extends State<SettingsView> {
             ),
             hint(format.hint),
             const SizedBox(height: 28),
+            overline('HOME'),
+            label('Favourite team'),
+            _TeamPicker(
+              team: FavouriteTeam.read(prefs),
+              onSelect: (team) async {
+                await FavouriteTeam.write(prefs, team);
+                if (mounted) setState(() {});
+              },
+            ),
+            hint('Adds a row of this team\u2019s games to Home.'),
+            const SizedBox(height: 28),
             overline('ACCOUNT'),
             if (widget.username.isNotEmpty) Text(widget.username, style: t.labelL.copyWith(color: c.text)),
             Padding(padding: const EdgeInsets.only(top: 2), child: Text('Signed in to your Watchy account', style: t.bodyS.copyWith(color: c.dim))),
@@ -241,6 +264,70 @@ class Segmented<T> extends StatelessWidget {
           ),
         ],
       ]),
+    );
+  }
+}
+
+/// Favourite team field: a bordered row with the team's logo and name; tapping opens the team list.
+class _TeamPicker extends StatelessWidget {
+  final String? team;
+  final ValueChanged<String?> onSelect;
+  const _TeamPicker({required this.team, required this.onSelect});
+
+  Future<void> _open(BuildContext context) async {
+    final picked = await showModalBottomSheet<(String?,)>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: context.c.surface,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+      builder: (context) {
+        final c = context.c;
+        final codes = teamNames.keys.toList()..sort((a, b) => teamNames[a]!.compareTo(teamNames[b]!));
+        Widget row(String? code) => ListTile(
+              leading: SizedBox(width: 32, height: 32, child: code == null ? Icon(Ph.close, color: c.dim, size: 20) : assetImage(teamLogo(code)!, fit: BoxFit.contain)),
+              title: Text(code == null ? 'None' : teamNames[code]!, style: context.type.labelL.copyWith(color: c.text)),
+              trailing: code == team ? Icon(Ph.done, color: c.accent, size: 20) : null,
+              onTap: () => Navigator.of(context).pop((code,)),
+            );
+        return DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: .7,
+          maxChildSize: .92,
+          builder: (context, scroll) => ListView(controller: scroll, padding: const EdgeInsets.only(top: 12, bottom: 24), children: [
+            Padding(padding: const EdgeInsets.fromLTRB(20, 4, 20, 8), child: Text('Favourite team', style: context.type.title3.copyWith(color: c.text))),
+            row(null),
+            for (final code in codes) row(code),
+          ]),
+        );
+      },
+    );
+    if (picked != null) onSelect(picked.$1);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Semantics(
+      button: true,
+      label: 'Favourite team, ${team == null ? 'none' : teamNames[team]}',
+      excludeSemantics: true,
+      child: Material(
+        color: c.bg,
+        shape: RoundedRectangleBorder(side: BorderSide(color: c.strokeStrong), borderRadius: BorderRadius.circular(10)),
+        child: InkWell(
+          onTap: () => _open(context),
+          borderRadius: BorderRadius.circular(10),
+          focusColor: c.accent.withValues(alpha: .25),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Row(children: [
+              if (team != null) ...[SizedBox(width: 28, height: 28, child: assetImage(teamLogo(team)!, fit: BoxFit.contain)), const SizedBox(width: 12)],
+              Expanded(child: Text(team == null ? 'None' : teamNames[team]!, style: context.type.labelL.copyWith(color: team == null ? c.dim : c.text))),
+              Icon(Ph.dropdown, color: c.dim, size: 20),
+            ]),
+          ),
+        ),
+      ),
     );
   }
 }

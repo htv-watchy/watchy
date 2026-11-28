@@ -1,16 +1,25 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'assets.dart';
+import 'game_sheet.dart';
 import 'models.dart';
 import 'icons.dart';
+import 'nav.dart';
+import 'settings.dart';
+import 'streams.dart';
 import 'ui.dart';
 
 class HomeView extends StatelessWidget {
   final List<Game> games;
   final String? error;
   final ValueChanged<Channel> onPlay;
-  const HomeView({super.key, required this.games, required this.onPlay, this.error});
+  /// Saved settings (favourite team, stream format) for the phone and tablet Home; optional on desktop.
+  final SharedPreferences? prefs;
+  const HomeView({super.key, required this.games, required this.onPlay, this.error, this.prefs});
 
   @override
   Widget build(BuildContext context) {
+    if (games.isNotEmpty && FormFactor.of(context).touch) return TouchHome(games: games, onPlay: onPlay, prefs: prefs);
     if (games.isEmpty) {
       return Center(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -103,6 +112,300 @@ class _FeedChip extends StatelessWidget {
             Text(c.provider, style: context.type.labelS),
             if (showRole) Text(role == Role.home ? 'Home feed' : 'Away feed', style: context.type.caption.copyWith(color: on ? context.c.onAccent : context.c.dim)),
           ]),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Phone and tablet Home (Figma `29:1290` phone, `33:1635` tablet): hero carousel of featured games,
+/// Live now and Up next rails, and a rail for the favourite team (Settings → Home) when one is set.
+/// Tapping a card opens the game sheet; the hero's Watch plays the first broadcast.
+class TouchHome extends StatelessWidget {
+  final List<Game> games;
+  final ValueChanged<Channel> onPlay;
+  final SharedPreferences? prefs;
+  const TouchHome({super.key, required this.games, required this.onPlay, this.prefs});
+
+  @override
+  Widget build(BuildContext context) {
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    final live = [for (final g in games) if (g.live) g], next = [for (final g in games) if (!g.live) g];
+    final team = prefs == null ? null : FavouriteTeam.read(prefs!);
+    final mine = team == null ? const <Game>[] : [for (final g in games) if (g.away == team || g.home == team) g];
+    final format = prefs == null ? StreamFormat.auto : Streams.setting(prefs!);
+    void open(Game g) => showGameSheet(context, g, onPlay: onPlay, format: format);
+    final featured = (live.isNotEmpty ? live : next).take(4).toList();
+    return ListView(
+      padding: const EdgeInsets.only(top: 4, bottom: 28),
+      children: [
+        _Hero(featured, phone: phone, onWatch: (g) => onPlay(g.feeds.first), onOpen: open),
+        if (live.isNotEmpty) _Rail('Live now', live, phone: phone, onOpen: open),
+        if (next.isNotEmpty) _Rail('Up next', next, phone: phone, onOpen: open),
+        if (mine.isNotEmpty) _Rail(teamName(team)!, mine, phone: phone, onOpen: open, teamRail: true),
+      ],
+    );
+  }
+}
+
+/// Featured games, one page each, with page dots. Phone: 358×440 cards, art on top; tablet: 786×420, art to the right.
+class _Hero extends StatefulWidget {
+  final List<Game> games;
+  final bool phone;
+  final ValueChanged<Game> onWatch, onOpen;
+  const _Hero(this.games, {required this.phone, required this.onWatch, required this.onOpen});
+  @override
+  State<_Hero> createState() => _HeroState();
+}
+
+class _HeroState extends State<_Hero> {
+  int _page = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c, games = widget.games, phone = widget.phone;
+    final pad = phone ? 16.0 : 24.0;
+    return Column(children: [
+      SizedBox(
+        height: phone ? 440 : 420,
+        child: PageView.builder(
+          itemCount: games.length,
+          onPageChanged: (i) => setState(() => _page = i),
+          itemBuilder: (_, i) => Padding(padding: EdgeInsets.symmetric(horizontal: pad), child: _HeroCard(games[i], phone: phone, onWatch: widget.onWatch, onOpen: widget.onOpen)),
+        ),
+      ),
+      if (games.length > 1)
+        Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: Semantics(
+            label: 'Featured game ${_page + 1} of ${games.length}',
+            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              for (var i = 0; i < games.length; i++)
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  margin: const EdgeInsets.symmetric(horizontal: 3),
+                  width: i == _page ? 18 : 6,
+                  height: 6,
+                  decoration: BoxDecoration(color: i == _page ? c.accent : c.strokeStrong, borderRadius: BorderRadius.circular(3)),
+                ),
+            ]),
+          ),
+        ),
+      SizedBox(height: phone ? 28 : 32),
+    ]);
+  }
+}
+
+class _HeroCard extends StatelessWidget {
+  final Game g;
+  final bool phone;
+  final ValueChanged<Game> onWatch, onOpen;
+  const _HeroCard(this.g, {required this.phone, required this.onWatch, required this.onOpen});
+
+  @override
+  Widget build(BuildContext context) {
+    final names = g.feeds.map((f) => f.provider).toList();
+    final status = [g.live ? 'Live now' : (g.start != null ? whenLabel(g.start!, DateTime.now()) : 'Starting soon'), if (g.desc?.isNotEmpty ?? false) g.desc!].join('  ·  ');
+    // Pinned Dark: the card sits on artwork in both themes.
+    return AlwaysDark(
+      child: Builder(builder: (context) {
+        final c = context.c, t = context.type;
+        final info = Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+          Row(children: [LiveBadge(g.live), const SizedBox(width: 8), Flexible(child: Text(status, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.bodyS.copyWith(color: c.dim)))]),
+          const SizedBox(height: 8),
+          Text(gameName(g), maxLines: 2, overflow: TextOverflow.ellipsis, style: t.title1.copyWith(color: c.text)),
+          const SizedBox(height: 8),
+          Text('${broadcastCount(names.length)}: ${names.join(', ')}', maxLines: 1, overflow: TextOverflow.ellipsis, style: t.body.copyWith(color: c.dim)),
+          const SizedBox(height: 16),
+          Row(mainAxisSize: phone ? MainAxisSize.max : MainAxisSize.min, children: [
+            _expand(phone, _HeroButton('Watch', Ph.play, primary: true, onTap: () => onWatch(g))),
+            const SizedBox(width: 12),
+            _expand(phone, _HeroButton('Broadcasts', Ph.broadcasts, onTap: () => onOpen(g))),
+          ]),
+        ]);
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: ColoredBox(
+            color: c.surfaceHi,
+            child: Stack(children: [
+              if (phone)
+                Positioned(left: 0, right: 0, top: 20, height: 300, child: MatchupArt(g))
+              else
+                Positioned(left: 120, right: 0, top: 0, bottom: 0, child: MatchupArt(g)),
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: phone
+                        ? const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: [.3, .72, 1], colors: [Color(0x000A0F16), Color(0xEB0A0F16), Color(0xFF0A0F16)])
+                        : const LinearGradient(begin: Alignment.centerLeft, end: Alignment.centerRight, stops: [0, .45, .8], colors: [Color(0xFF0A0F16), Color(0xEB0A0F16), Color(0x000A0F16)]),
+                  ),
+                ),
+              ),
+              // Tap the artwork for the game sheet; the buttons sit above it.
+              Positioned.fill(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => onOpen(g))),
+              Positioned(left: phone ? 20 : 32, right: phone ? 20 : null, bottom: phone ? 24 : 32, child: phone ? info : ConstrainedBox(constraints: const BoxConstraints(maxWidth: 420), child: info)),
+            ]),
+          ),
+        );
+      }),
+    );
+  }
+
+  static Widget _expand(bool phone, Widget w) => phone ? Expanded(child: w) : w;
+}
+
+class _HeroButton extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final bool primary;
+  final VoidCallback onTap;
+  const _HeroButton(this.label, this.icon, {required this.onTap, this.primary = false});
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return SizedBox(
+      height: 46,
+      child: FilledButton.icon(
+        onPressed: onTap,
+        style: FilledButton.styleFrom(
+          backgroundColor: primary ? c.accent : c.accentDim,
+          foregroundColor: primary ? c.onAccent : c.text,
+          padding: const EdgeInsets.symmetric(horizontal: 22),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          textStyle: context.type.label,
+        ),
+        icon: Icon(icon, size: 20),
+        label: Text(label),
+      ),
+    );
+  }
+}
+
+/// A titled row of rail cards that scrolls sideways, with See all (the full list in a sheet).
+class _Rail extends StatelessWidget {
+  final String title;
+  final List<Game> games;
+  final bool phone, teamRail;
+  final ValueChanged<Game> onOpen;
+  const _Rail(this.title, this.games, {required this.phone, required this.onOpen, this.teamRail = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c, t = context.type;
+    final pad = phone ? 16.0 : 24.0, width = phone ? 240.0 : 300.0;
+    return Padding(
+      padding: EdgeInsets.only(bottom: phone ? 28 : 32),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: pad),
+          child: Row(children: [
+            Expanded(child: Semantics(header: true, child: Text(title, style: t.title3.copyWith(color: c.text)))),
+            TextButton(
+              onPressed: () => _seeAll(context),
+              style: TextButton.styleFrom(foregroundColor: c.accent, textStyle: t.labelS, minimumSize: const Size(44, 44), padding: const EdgeInsets.symmetric(horizontal: 4)),
+              child: Text('See all', semanticsLabel: 'See all $title'),
+            ),
+          ]),
+        ),
+        const SizedBox(height: 4),
+        SizedBox(
+          height: width * 9 / 16 + 54,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: EdgeInsets.symmetric(horizontal: pad),
+            itemCount: games.length,
+            separatorBuilder: (_, __) => SizedBox(width: phone ? 12 : 16),
+            itemBuilder: (_, i) => SizedBox(width: width, child: RailCard(games[i], teamRail: teamRail, onTap: () => onOpen(games[i]))),
+          ),
+        ),
+      ]),
+    );
+  }
+
+  void _seeAll(BuildContext context) => showModalBottomSheet(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        backgroundColor: context.c.bg,
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+        builder: (sheet) => DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: .92,
+          maxChildSize: .92,
+          builder: (sheet, scroll) => CustomScrollView(controller: scroll, slivers: [
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(phone ? 16 : 24, 16, 8, 12),
+                child: Row(children: [
+                  Expanded(child: Semantics(header: true, child: Text(title, style: sheet.type.title2.copyWith(color: sheet.c.text)))),
+                  IconButton(tooltip: 'Close', onPressed: () => Navigator.of(sheet).pop(), icon: Icon(Ph.close, size: 24, color: sheet.c.dim)),
+                ]),
+              ),
+            ),
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(phone ? 16 : 24, 0, phone ? 16 : 24, 24),
+              sliver: SliverGrid.builder(
+                gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 320, crossAxisSpacing: 12, mainAxisSpacing: 16, childAspectRatio: 1.25),
+                itemCount: games.length,
+                itemBuilder: (_, i) => RailCard(games[i], teamRail: teamRail, onTap: () {
+                  Navigator.of(sheet).pop();
+                  onOpen(games[i]);
+                }),
+              ),
+            ),
+          ]),
+        ),
+      );
+}
+
+/// Rail card (Figma 28:164): 16:9 art pinned Dark with the Live/Soon badge and, for live games, a progress bar;
+/// then the game name and a status line.
+class RailCard extends StatelessWidget {
+  final Game g;
+  final VoidCallback onTap;
+  final bool teamRail;
+  const RailCard(this.g, {super.key, required this.onTap, this.teamRail = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c, t = context.type, now = DateTime.now();
+    final when = g.live ? 'Live now' : (g.start != null ? whenLabel(g.start!, now) : 'Starting soon');
+    final sub = teamRail || !g.live ? '$when  ·  ${broadcastCount(g.feeds.length)}' : broadcastCount(g.feeds.length);
+    final progress = gameProgress(g, now);
+    return Semantics(
+      button: true,
+      label: '${gameName(g)}, $sub',
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          AspectRatio(
+            aspectRatio: 16 / 9,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: AlwaysDark(
+                child: Stack(fit: StackFit.expand, children: [
+                  MatchupArt(g),
+                  Positioned(left: 8, top: 8, child: LiveBadge(g.live)),
+                  if (progress != null)
+                    Positioned(
+                      left: 8,
+                      right: 8,
+                      bottom: 8,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(2),
+                        child: LinearProgressIndicator(value: progress, minHeight: 4, color: WatchyColors.dark.accent, backgroundColor: WatchyColors.dark.strokeStrong),
+                      ),
+                    ),
+                ]),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(gameName(g), maxLines: 1, overflow: TextOverflow.ellipsis, style: t.matchupS.copyWith(color: c.text)),
+          const SizedBox(height: 2),
+          Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.bodyS.copyWith(color: c.dim)),
         ]),
       ),
     );

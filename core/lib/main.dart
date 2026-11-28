@@ -192,7 +192,7 @@ class _ShellState extends State<Shell> {
                 color: c.accent,
                 backgroundColor: c.surface,
                 notificationPredicate: (n) => n.metrics.axis == Axis.vertical,
-                child: _tab == 1 ? GuideView(channels: _channels!, programmes: _guide, onPlay: _play) : HomeView(games: live, error: _error, onPlay: _play),
+                child: _tab == 1 ? GuideView(channels: _channels!, programmes: _guide, onPlay: _play) : HomeView(games: live, error: _error, onPlay: _play, prefs: widget.api.prefs),
               );
     return Scaffold(
       body: SafeArea(

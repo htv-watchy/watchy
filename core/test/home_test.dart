@@ -1,0 +1,122 @@
+import 'dart:io';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:watchy_mac/api.dart';
+import 'package:watchy_mac/game_sheet.dart';
+import 'package:watchy_mac/home.dart';
+import 'package:watchy_mac/models.dart';
+import 'package:watchy_mac/settings.dart';
+import 'package:watchy_mac/ui.dart';
+
+Channel ch(String id, String game, String provider) {
+  final m = RegExp(r'^(\S+) @ (\S+)$').firstMatch(game);
+  return Channel(id: id, name: '$game · $provider', game: game, provider: provider, url: 'u$id', away: m?[1], home: m?[2]);
+}
+
+Game game(String title, List<Channel> feeds, {bool live = true, DateTime? start, DateTime? end}) => Game(title, feeds, start, end, live, null);
+
+void main() {
+  final now = DateTime(2026, 11, 28, 19, 30);
+
+  test('game name uses team nicknames, else the playlist name', () {
+    expect(gameName(game('EDM @ VAN', [ch('1', 'EDM @ VAN', 'SN')])), 'Oilers at Canucks');
+    expect(gameName(game('Main event', [ch('1', 'Main event', 'SN')])), 'Main event');
+  });
+
+  test('when label: today, tomorrow, then weekday', () {
+    expect(whenLabel(DateTime(2026, 11, 28, 20), now), '8:00 PM');
+    expect(whenLabel(DateTime(2026, 11, 29, 22), now), 'Tomorrow, 10:00 PM');
+    expect(whenLabel(DateTime(2026, 12, 5, 19), now), 'Sat, 7:00 PM');
+  });
+
+  test('progress only for live games with times, clamped', () {
+    final s = DateTime(2026, 11, 28, 19), e = DateTime(2026, 11, 28, 21);
+    expect(gameProgress(game('g', [ch('1', 'g', 'SN')], start: s, end: e), now), closeTo(.25, .001));
+    expect(gameProgress(game('g', [ch('1', 'g', 'SN')], start: s, end: e, live: false), now), isNull);
+    expect(gameProgress(game('g', [ch('1', 'g', 'SN')]), now), isNull);
+    expect(gameProgress(game('g', [ch('1', 'g', 'SN')], start: s, end: s.add(const Duration(minutes: 10))), now), 1);
+  });
+
+  test('feed label names the home or away call', () {
+    expect(feedLabel(ch('1', 'EDM @ VAN', 'SN (home feed)')), 'Home feed  ·  Canucks call');
+    expect(feedLabel(ch('1', 'EDM @ VAN', 'TSN (away feed)')), 'Away feed  ·  Oilers call');
+    expect(feedLabel(ch('1', 'EDM @ VAN', 'ESPN+')), isNull);
+  });
+
+  group('phone Home', () {
+    late SharedPreferences prefs;
+    final games = [
+      game('EDM @ VAN', [ch('1', 'EDM @ VAN', 'SN (home feed)'), ch('2', 'EDM @ VAN', 'TSN (away feed)')]),
+      game('NYR @ BOS', [ch('3', 'NYR @ BOS', 'ESPN+')], live: false, start: DateTime.now().add(const Duration(hours: 1)), end: DateTime.now().add(const Duration(hours: 4))),
+    ];
+
+    Future<List<Channel>> pump(WidgetTester t, {String? team, Size size = const Size(390, 844)}) async {
+      SharedPreferences.setMockInitialValues({if (team != null) FavouriteTeam.key: team});
+      prefs = await SharedPreferences.getInstance();
+      t.view.physicalSize = size;
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final played = <Channel>[];
+      await t.pumpWidget(MaterialApp(
+        theme: watchyTheme(Brightness.dark),
+        builder: (context, child) => Theme(data: Theme.of(context).copyWith(extensions: [WatchyType.forWidth(MediaQuery.sizeOf(context).width), WatchyColors.of(context)]), child: child!),
+        home: Scaffold(body: HomeView(games: games, onPlay: played.add, prefs: prefs)),
+      ));
+      await t.pump();
+      return played;
+    }
+
+    testWidgets('shows the hero and the Live now and Up next rails, no team rail without a favourite', (t) async {
+      await pump(t);
+      expect(find.byType(TouchHome), findsOneWidget);
+      expect(find.text('Live now'), findsWidgets);
+      expect(find.text('Up next'), findsOneWidget);
+      expect(find.text('Canucks'), findsNothing);
+    });
+
+    testWidgets('favourite team adds its rail', (t) async {
+      await pump(t, team: 'VAN');
+      await t.scrollUntilVisible(find.text('Canucks'), 200, scrollable: find.byType(Scrollable).first);
+      expect(find.text('Canucks'), findsOneWidget);
+    });
+
+    testWidgets('hero Watch plays the first broadcast', (t) async {
+      final played = await pump(t);
+      await t.tap(find.text('Watch'));
+      expect(played.map((c) => c.id), ['1']);
+    });
+
+    testWidgets('rail card opens the game sheet; a broadcast row plays it and closes the sheet', (t) async {
+      final played = await pump(t);
+      await t.tap(find.text('Broadcasts'));
+      await t.pumpAndSettle();
+      expect(find.byType(GameSheet), findsOneWidget);
+      expect(find.text('CHOOSE A BROADCAST'), findsOneWidget);
+      expect(find.byType(BroadcastRow), findsNWidgets(2));
+      expect(find.text('Plays in Auto format. You can change it in Settings.'), findsOneWidget);
+      await t.tap(find.byType(BroadcastRow).last);
+      await t.pumpAndSettle();
+      expect(played.map((c) => c.id), ['2']);
+      expect(find.byType(GameSheet), findsNothing);
+    });
+
+    testWidgets('tablet opens the game sheet as a dialog', (t) async {
+      await pump(t, size: const Size(834, 1194));
+      await t.tap(find.byType(RailCard).first);
+      await t.pumpAndSettle();
+      expect(find.byType(Dialog), findsOneWidget);
+      expect(find.byType(GameSheet), findsOneWidget);
+    });
+
+    testWidgets('desktop keeps the list Home', (t) async {
+      await pump(t, size: const Size(1440, 900));
+      expect(find.byType(TouchHome), findsNothing);
+    });
+  });
+
+  test('fixture playlist builds a named game', () {
+    final channels = parseM3U(File('../tests/fixtures/playlist.m3u').readAsStringSync());
+    expect(gameName(buildGames(channels, const []).first), 'Hurricanes at Oilers');
+  });
+}

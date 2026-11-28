@@ -33,3 +33,14 @@ String? providerLogo(String provider) {
   }
   return null;
 }
+
+/// Team nicknames for display ("Oilers at Canucks", the team rail title), by NHL code.
+const teamNames = {
+  'ANA': 'Ducks', 'BOS': 'Bruins', 'BUF': 'Sabres', 'CAR': 'Hurricanes', 'CBJ': 'Blue Jackets', 'CGY': 'Flames',
+  'CHI': 'Blackhawks', 'COL': 'Avalanche', 'DAL': 'Stars', 'DET': 'Red Wings', 'EDM': 'Oilers', 'FLA': 'Panthers',
+  'LAK': 'Kings', 'MIN': 'Wild', 'MTL': 'Canadiens', 'NJD': 'Devils', 'NSH': 'Predators', 'NYI': 'Islanders',
+  'NYR': 'Rangers', 'OTT': 'Senators', 'PHI': 'Flyers', 'PIT': 'Penguins', 'SEA': 'Kraken', 'SJS': 'Sharks',
+  'STL': 'Blues', 'TBL': 'Lightning', 'TOR': 'Maple Leafs', 'UTA': 'Mammoth', 'VAN': 'Canucks', 'VGK': 'Golden Knights',
+  'WPG': 'Jets', 'WSH': 'Capitals',
+};
+String? teamName(String? c) => c == null ? null : teamNames[c];

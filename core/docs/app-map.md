@@ -18,7 +18,8 @@ Flutter app for macOS, Windows and Linux today; iOS and Android next. The projec
 | `lib/models.dart` | Channel, Programme (c/s/e/t/d/soon), Game, Role + `feedRole()`, `buildGames()` (group by game, live first, home before away) |
 | `lib/streams.dart` | `StreamFormat` (auto/fmp4/ts), `preferredFormat(os)`, `streamUrl()` (fMP4 inserts `/fmp4/` after `/{secret}/` only for `ch_[0-9a-f]+`), `channelKey()`, `Streams` (pref `streamFormat`, per-session memory of the working format) |
 | `lib/player.dart` | `PlayerScreen`: full-window media_kit Player + `Video(NoVideoControls)`. OSD auto-hide, retry backoff [0,1,2,4,5] s in a 60 s window, failure classification by HTTP-probing the manifest (401/403 re-auth, 404/5xx format fallback once), same-game provider chips. On iOS/Android (`touchPlatform()`) it draws `PhonePlayerControls` (`player_controls.dart`, Figma `21:500`): tap toggles controls, ±10 s, scrubber + live edge (`atLiveEdge`, `seekTarget`), feed chips with Home/Away feed, Stream format sheet; phones lock landscape and go immersive while it is open |
-| `lib/home.dart` | `HomeView`: ListView of `_GameRow` (320×180 MatchupArt + `_FeedChip` per feed) |
+| `lib/home.dart` | `HomeView`: desktop ListView of `_GameRow` (320×180 MatchupArt + `_FeedChip` per feed); phone/tablet `TouchHome` (hero carousel, Live now / Up next / favourite-team rails of `RailCard`, See all sheet) |
+| `lib/game_sheet.dart` | `showGameSheet` / `GameSheet` / `BroadcastRow` (phone bottom sheet, tablet dialog); `gameName`, `whenLabel`, `gameProgress`, `feedLabel` |
 | `lib/guide.dart` | `GuideView`: grid of 30-min slots ×6, 280 px label column, now-line, `_Detail` header updated on focus/hover |
 | `lib/setup.dart` | `SetupScreen`: sign-in card |
 | `lib/settings.dart` | `Appearance` enum + `AppearanceSetting` (pref `appearance`) + `appearance` ValueNotifier; `showSettings()` dialog: Appearance theme and Playback stream-format SegmentedButtons |
