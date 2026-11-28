@@ -11,6 +11,7 @@ import 'approve.dart';
 import 'auth.dart' show isLinkUrl, linkCode;
 import 'guide.dart';
 import 'home.dart';
+import 'linux_window.dart';
 import 'models.dart';
 import 'nav.dart';
 import 'player.dart';
@@ -123,7 +124,10 @@ class _WatchyAppState extends State<WatchyApp> {
           darkTheme: watchyTheme(Brightness.dark),
           themeMode: mode.mode,
           // copyWith(extensions:) replaces them all, so keep the palette next to the width-based type roles.
-          builder: (context, child) => Theme(data: Theme.of(context).copyWith(extensions: [WatchyType.forWidth(MediaQuery.sizeOf(context).width), WatchyColors.of(context)]), child: child!),
+          builder: (context, child) => LinuxTitleBar(
+            brightness: Theme.of(context).brightness,
+            child: Theme(data: Theme.of(context).copyWith(extensions: [WatchyType.forWidth(MediaQuery.sizeOf(context).width), WatchyColors.of(context)]), child: child!),
+          ),
           home: _ready
               ? Shell(api: widget.api, onSignOut: _signOut)
               : SetupScreen(api: widget.api, error: _setupError, onDone: _signedIn),

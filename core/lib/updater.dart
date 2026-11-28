@@ -265,7 +265,7 @@ open "$app"
       // .deb/.rpm/pacman install: pkexec asks for the admin password, then the new files land in /opt/watchy.
       final r = await Process.run(cmd.first, cmd.sublist(1));
       if (r.exitCode != 0) throw 'Install was cancelled or failed (exit ${r.exitCode})';
-      await Process.start('/usr/bin/watchy', const [], mode: ProcessStartMode.detached);
+      await _relaunchLinux('/usr/bin/watchy');
       exit(0);
     }
     final current = Platform.environment['APPIMAGE']!;
@@ -274,7 +274,15 @@ open "$app"
     await f.copy(tmp);
     await Process.run('chmod', ['+x', tmp]);
     await File(tmp).rename(current); // atomic replace on the same filesystem
-    await Process.start(current, const [], mode: ProcessStartMode.detached);
+    await _relaunchLinux(current);
     exit(0);
   }
 }
+
+/// Starts [exe] once this process has exited. Watchy is single-instance on Linux, so a new
+/// copy started while this one still runs would only bring this window forward and quit.
+Future<void> _relaunchLinux(String exe) => Process.start('/bin/sh', linuxRelaunchArgs(pid, exe), mode: ProcessStartMode.detached);
+
+/// `sh` arguments that wait for process [waitFor] to end, then start [exe].
+List<String> linuxRelaunchArgs(int waitFor, String exe) =>
+    ['-c', 'while kill -0 "\$1" 2>/dev/null; do sleep 0.2; done; exec "\$2"', 'watchy-relaunch', '$waitFor', exe];

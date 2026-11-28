@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:watchy_mac/ui.dart';
@@ -142,5 +143,15 @@ void _phoneTests() {
     await tester.tap(find.text('Later'));
     await tester.pumpAndSettle();
     expect(await answer, isFalse);
+  });
+
+  test('Linux relaunch waits for the old process, then starts the new build', () async {
+    final args = linuxRelaunchArgs(424242, '/usr/bin/watchy');
+    expect(args.first, '-c');
+    expect(args.sublist(2), ['watchy-relaunch', '424242', '/usr/bin/watchy']);
+    if (!Platform.isLinux && !Platform.isMacOS) return;
+    // Runs the real script with a dead pid and `echo` as the app: it must start it at once.
+    final r = await Process.run('/bin/sh', [...linuxRelaunchArgs(999999999, '/bin/echo')]);
+    expect(r.exitCode, 0);
   });
 }
