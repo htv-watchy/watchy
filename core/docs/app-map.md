@@ -1,0 +1,68 @@
+# watchy-app app map
+
+The one map of this codebase. Agents read the section their work order names instead of exploring. app-bridge keeps it current; anyone who adds a file, key or rule adds one line here.
+
+Flutter app for macOS, Windows and Linux today; iOS and Android next. The project is in **`mac/`** (package `watchy_mac`). Shared: `public/` art (symlinked as `mac/assets/public`), `tests/fixtures/{playlist.m3u,guide.xml}` (secret `TESTSECRET`).
+
+## Toolchain
+- pubspec sdk `>=3.5.0 <4.0.0`; lock pins dart ≥3.13, flutter ≥3.44. `flutter` may not be on PATH: use `~/fvm/versions/stable/bin/flutter` (3.50.1 stable). CI: subosito/flutter-action stable.
+- Deps: http 1.6.0, shared_preferences 2.5.6, flutter_svg 2.3.2, media_kit 1.2.6, media_kit_video 2.0.7, media_kit_libs_video 1.0.7 (libmpv + FFmpeg; already pulls ios/android libs). Dev: flutter_test, flutter_lints ^5.0.0.
+- **None of:** window_manager, path_provider, url_launcher, a state library, a router, build_runner/freezed. Adding a dependency needs the user's approval.
+- `analysis_options.yaml`: flutter_lints/flutter.yaml, excludes build/**, macos/**, linux/**, windows/**. `dart_test.yaml`: tag `golden` skipped by default (clock-dependent); goldens need `--run-skipped`.
+
+## Files (flat `lib/`, no `lib/features/`, no `lib/theme/`)
+| File | Owns |
+| --- | --- |
+| `lib/main.dart` | `main()`: `MediaKit.ensureInitialized()`, `Api(SharedPreferences)`. `WatchyApp` (StatefulWidget) swaps SetupScreen ↔ Shell (sign-out callback carries an error). `Shell`: Home/Guide tabs (int), header (wordmark, tabs, update button, error text, clock, refresh, settings, sign out), timers (reload 2 min, repaint 30 s, update check 6 h), `_play()` pushes PlayerScreen with a fade PageRouteBuilder |
+| `lib/api.dart` | `Api` (auth, prefs, `_get`, `channels()`, `guide()`), `ApiException`/`AuthException`, `parseM3U`, `parseXmltv`, `parseXmltvTime` (regex, no xml package) |
+| `lib/models.dart` | Channel, Programme (c/s/e/t/d/soon), Game, Role + `feedRole()`, `buildGames()` (group by game, live first, home before away) |
+| `lib/streams.dart` | `StreamFormat` (auto/fmp4/ts), `preferredFormat(os)`, `streamUrl()` (fMP4 inserts `/fmp4/` after `/{secret}/` only for `ch_[0-9a-f]+`), `channelKey()`, `Streams` (pref `streamFormat`, per-session memory of the working format) |
+| `lib/player.dart` | `PlayerScreen`: full-window media_kit Player + `Video(NoVideoControls)`. OSD auto-hide, retry backoff [0,1,2,4,5] s in a 60 s window, failure classification by HTTP-probing the manifest (401/403 re-auth, 404/5xx format fallback once), same-game provider chips |
+| `lib/home.dart` | `HomeView`: ListView of `_GameRow` (320×180 MatchupArt + `_FeedChip` per feed) |
+| `lib/guide.dart` | `GuideView`: grid of 30-min slots ×6, 280 px label column, now-line, `_Detail` header updated on focus/hover |
+| `lib/setup.dart` | `SetupScreen`: sign-in card |
+| `lib/settings.dart` | `showSettings()` dialog: Playback stream-format SegmentedButton |
+| `lib/updater.dart` | `appVersion`, `Update`, `isNewer()`, `Updater.check()`, `installUpdate()`, per-platform `_apply()` (dart:io Process, then `exit(0)`) |
+| `lib/ui.dart` | Palette class **`C`**, `titleFont`, `watchyTheme()`, `fmtTime()` (12 h); widgets `Wordmark`, `LiveBadge`, `assetImage()`, `ProviderAvatar`, `MatchupArt`, `Pressable` (FocusableActionDetector + ActivateIntent, hover/focus lift and outline, ensureVisible) |
+| `lib/assets.dart` | NHL team set, `teamLogo`/`matchupImage` paths, `providerLogo()` regex table → `assets/public/providers/*.webp\|svg` |
+| `test/streams_test.dart` | URL rewrite, channelKey, platform table, `Streams.choose` with `SharedPreferences.setMockInitialValues` |
+| `test/screens_test.dart` | Parser assertions on fixtures (9 channels, 18 programmes, 9 soon) + goldens home/guide at 2880×1800 dpr 2 → `test/goldens/{home,guide}.png` |
+
+## Patterns
+- State: StatefulWidget + `setState` everywhere; one `ValueNotifier` for update progress. No Provider/Riverpod/Bloc, no DI: `Api` is passed down by constructor.
+- Navigation: `Navigator.push` for the player only; Home/Guide is an int tab in Shell; dialogs via `showDialog`.
+- Keyboard: player Esc/Backspace back, Up/PgUp and Down/PgDn change stream, Space pause, Enter retry/OSD (`Focus.onKeyEvent`). Elsewhere `Pressable` with autofocus on the first item (TV-style arrow nav). Mouse hover drives OSD and cursor hiding.
+- Theme: dark only. `C.bg` 0B0E13, `surface` 151A22, `surfaceHi` 1E2530, `stroke` 2A3240, `text` F2F4F8, `dim` 9AA4B2, `faint` 5F6978, `accent` 4C8DFF, `accentDim` 1F3A66, `live` E5484D, `soon` F0A93B. Fonts: IBMPlexSans default (400/500/600), DMSans `titleFont` (500/600/700), Anxler wordmark (`mac/assets/fonts`). TextStyles are inline (no text-style tokens).
+- Style: terse long lines, inline TextStyles, Dart 3 records/patterns; relative imports inside `lib/`, `package:watchy_mac/` in tests.
+
+## Data flow
+- Auth: `Api.authUrl` = `String.fromEnvironment('AUTH_URL', default 'https://tv.zuxi.me/auth/key')`; POST `{username,password}` → `{secret, base?, error?}`; 401 → `AuthException`.
+- SharedPreferences keys: username, password (plaintext), secret, base, streamFormat. `signedIn` = secret, base and password present. `refresh()` re-logs in on launch and on a bad key; `channels()` retries once after refresh.
+- Fetch: GET `{base}/{secret}/playlist.m3u` and `guide.xml`, UTF-8, 20 s timeout. Guide is optional (failure keeps the previous guide). Names split on " · " into game and provider; "AWY @ HOM" gives teams.
+- Updater: `UPDATE_REPO` (default htv-watchy/watchy-app) releases/latest vs `APP_VERSION` (default 0.0.0 = never update). Assets: `-setup.exe` (Windows), `.dmg` (macOS: bash script with hdiutil+ditto swaps the .app), `-x86_64.AppImage` (Linux, only if `$APPIMAGE` is set). These asset names are a release contract.
+
+## Platforms and packaging
+- `macos/`: stock runner, PRODUCT_NAME Watchy, bundle id `me.watchy.mac`, deployment target 12.0, app-sandbox=false, network.client (Debug also server + jit).
+- `windows/`: BINARY_NAME Watchy, 1280×720 "Watchy". `linux/`: binary `watchy`, APPLICATION_ID `me.watchy.watchy`, GTK header bar, 1280×720, needs libmpv-dev.
+- `build_dmg.sh <ver>`: build, sign inside-out (hardened runtime), notarize; env MACOS_CERT_P12_BASE64, MACOS_CERT_PASSWORD, APPLE_ID, APPLE_APP_PASSWORD, APPLE_TEAM_ID; without them ad-hoc signs → `dist/Watchy-<v>-macos.dmg`.
+- `packaging/installer.iss`: Inno Setup, per-user, CloseApplications=force, relaunch after silent install. `packaging/build_appimage.sh`: linuxdeploy + appimagetool → AppImage + tar.gz; `watchy.desktop`.
+- CI `.github/workflows/app.yml`: PRs build all three at 0.0.0; dispatch publishes v<ver>. Windows CI replaces the symlink with a copy of `public/` and runs no tests.
+
+## Mobile readiness (iOS/Android not created yet)
+Needs `flutter create --platforms=ios,android .` in `mac/`. Nothing blocks outright (media_kit supports both). Rework: gate `updater.dart` off on mobile; add ios/android to `preferredFormat()` (unknown OS → ts today); fixed widths (320 px cards, 280 px guide column, 460 px dialogs, 36 px paddings); hover/keyboard-only interaction (MouseRegion OSD, tap-to-pause needs an OSD toggle); desktop cursor handling; plaintext password in prefs; bundle ids differ per platform.
+
+## Tests
+Fixtures via `File('../tests/fixtures/…')`, so run from `mac/`. The guide fixture is time-shifted so 2026-10-23T02:00Z = now. Goldens load fonts from `assets/fonts` and MaterialIcons from `$FLUTTER_ROOT` (default /opt/flutter). No widget tests yet for player, setup, settings, updater or api networking.
+
+## Parity twins (shared logic; see parity-checker)
+| Logic | here | watchy-web | watchy-tv |
+| --- | --- | --- | --- |
+| M3U / XMLTV parse | `lib/api.dart` parseM3U, parseXmltv, parseXmltvTime | `src/lib/m3u.ts`, `xmltv.ts` | `android/…/Api.kt` · `tizen/js/app.js` |
+| Games / feed order | `lib/models.dart` buildGames, feedRole | `src/lib/games.ts` | `Models.kt` · app.js buildGames, role |
+| Matchup art, provider logos, teams | `lib/assets.dart` | `src/lib/matchup.ts`, `providers.ts`, `teams.ts` | `Assets.kt` · app.js matchupImg, RULES |
+| Stream formats | `lib/streams.dart` | — | `Streams.kt` · app.js preferredFormat/chooseFormat/streamUrl |
+Sibling checkouts live at `../watchy-web` and `../watchy-tv` (`~/Developer/htv-org/`).
+
+## Hard rules
+- Never build a stream key into the app. Logs never contain the secret: use `channelKey()` and replace URLs with `<url>`.
+- Keep release asset names stable (updater contract).
