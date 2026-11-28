@@ -24,14 +24,14 @@ Note: the repo was attached mid-session, so `docs-writer` wasn't registered as a
 Follow-ups (one Linear issue each, in the app repo's project): watchy-web, watchy-app, watchy-tv android, watchy-tv tizen, plus the stream-host step for the user.
 
 ## B2 Move sign-in to the key backend on key.zuxi.me
-Status: review (waiting on the user's confirmation of the backend shape) · Depends: B1
+Status: done · Depends: B1
 Decisions from the user on 2026-11-28 (second round): auth moves to `https://key.zuxi.me`; a separate backend container built from `server/` in this repo holds accounts, passkeys, devices and stream info; web, app and TV are all clients of it, and watchy-web goes back to being only a frontend.
 Accept: `docs/pi-auth-service.md` names key.zuxi.me for every auth route, page, RP ID and app link; has "Backend service" (stack, env, image, compose, reverse proxy) and "Website sign-in (watchy.zuxi.me as a client)"; Migration order, UI requirements and Follow-ups updated; no `/api/auth/` paths remain.
 
 | Subtask | Agent | What | Status |
 | --- | --- | --- | --- |
 | B2.1 | docs-writer | Revise the contract for key.zuxi.me and the backend, README line | done |
-| B2.2 | PM | Check acceptance, commit, PR, merge after confirmation; revise POO-20 to POO-23, add the backend issue | todo |
+| B2.2 | PM | Check acceptance, commit, PR, merge after confirmation; revise POO-20 to POO-23, add the backend issue | done |
 
 ## B3 Build the key backend in `server/`
 Status: backlog · Depends: B2

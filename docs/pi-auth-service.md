@@ -36,7 +36,7 @@ Made by Marcus on 2026-11-28:
    revocation, and hands out the stream info.
 6. Every Watchy client (web, desktop and mobile app, TV apps) is a client of that backend.
    watchy-web is only a frontend and no longer stores users or checks passwords.
-7. Backend shape (proposed by the PM, confirmed by Marcus): TypeScript on Node 24 (type
+7. Backend shape (proposed by the PM, confirmed by Marcus on the decision card): TypeScript on Node 24 (type
    stripping, no build step), Hono, SQLite through the built-in `node:sqlite`, dependencies
    `hono`, `@hono/node-server`, `@simplewebauthn/server` and `bcryptjs`. The backend serves
    the sign-in pages itself as plain HTML and one script, styled from
