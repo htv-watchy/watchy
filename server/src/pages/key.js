@@ -11,17 +11,26 @@
 
   var NETWORK = "Can't reach Watchy. Check your connection and try again.";
   var GENERIC = "Something went wrong. Try again.";
+  var WAITING = "Waiting for your passkey…";
+  var SIGNIN_FAILED = "Passkey sign-in was cancelled or didn't work. Try again or use your password.";
+  var DUPLICATE = "This device already has a passkey for Watchy.";
+  var OFFER_DAYS = 30;
   var PLATFORMS = {
-    web: "browser", macos: "Mac", windows: "Windows", linux: "Linux", ios: "iPhone or iPad",
+    web: "Web browser", macos: "macOS", windows: "Windows", linux: "Linux", ios: "iOS",
     android: "Android", androidtv: "Android TV", tizen: "Samsung TV"
   };
-  var KINDS = { web: "Website", app: "App", tv: "TV" };
+  var supported = !!(W && W.browserSupportsWebAuthn());
 
-  function api(method, path, data) {
-    var init = { method: method, credentials: "same-origin", headers: {} };
+  function api(method, path, data, headers) {
+    var init = { method: method, credentials: "same-origin", headers: headers || {} };
     if (data !== undefined) {
-      init.headers["content-type"] = "application/json";
-      init.body = JSON.stringify(data);
+      if (typeof data === "string") {
+        init.headers["content-type"] = "application/x-www-form-urlencoded";
+        init.body = data;
+      } else {
+        init.headers["content-type"] = "application/json";
+        init.body = JSON.stringify(data);
+      }
     }
     return fetch(path, init).then(function (res) {
       if (res.status === 204) return { ok: true, status: 204, data: null };
@@ -37,37 +46,66 @@
 
   function say(el, text) { if (el) el.textContent = text || ""; }
 
+  function done(el, text) {
+    if (!el) return;
+    el.textContent = text || "";
+    el.classList.toggle("done", !!text);
+  }
+
   function busy(button, on) {
     if (!button) return;
     button.disabled = on;
     button.setAttribute("aria-busy", on ? "true" : "false");
   }
 
+  function disableAll(root, on) {
+    var els = root.querySelectorAll("button, input");
+    for (var i = 0; i < els.length; i++) els[i].disabled = on;
+  }
+
+  function show(id) {
+    var views = document.querySelectorAll(".column > .stack");
+    for (var i = 0; i < views.length; i++) views[i].hidden = views[i].id !== id;
+    var h = $(id).querySelector("h1");
+    if (h) { h.setAttribute("tabindex", "-1"); h.focus(); }
+  }
+
+  function invalid(input, on) {
+    if (on) input.setAttribute("aria-invalid", "true");
+    else input.removeAttribute("aria-invalid");
+  }
+
   function toLogin() {
     location.assign("/login?next=" + encodeURIComponent(location.pathname + location.search));
   }
 
-  function date(iso) {
+  /** "now", "2 hours ago", "today", "yesterday", "3 days ago", then "3 Nov 2026". */
+  function when(iso, dayOnly) {
     if (!iso) return "";
-    return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+    var t = new Date(iso), now = new Date();
+    var mins = Math.floor((now - t) / 60000);
+    var startOf = function (d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
+    var days = Math.round((startOf(now) - startOf(t)) / 86400000);
+    if (!dayOnly && mins < 1) return "now";
+    if (!dayOnly && mins < 60) return mins === 1 ? "1 minute ago" : mins + " minutes ago";
+    if (!dayOnly && mins < 12 * 60) return Math.floor(mins / 60) === 1 ? "1 hour ago" : Math.floor(mins / 60) + " hours ago";
+    if (days <= 0) return "today";
+    if (days === 1) return "yesterday";
+    if (days < 7) return days + " days ago";
+    return t.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
   }
 
-  /** Passkey ceremony errors: a cancel is quiet, the rest get a short message. */
-  function ceremonyMessage(e) {
-    var name = e && (e.name || (e.cause && e.cause.name));
-    if (name === "NotAllowedError" || name === "AbortError" || (e && e.code === "ERROR_CEREMONY_ABORTED")) return "";
-    if (name === "InvalidStateError" || (e && e.code === "ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED")) {
-      return "This device already has a passkey for Watchy.";
-    }
-    return "That didn't work. Try again, or use your password.";
-  }
+  function ceremonyName(e) { return e && (e.name || (e.cause && e.cause.name)); }
 
-  function addPasskey() {
+  function addPasskey(failed) {
     return api("POST", "/api/passkey/register/options", {}).then(function (r) {
       if (!r.ok) throw { message: messageOf(r), status: r.status };
       return W.startRegistration({ optionsJSON: r.data }).then(function (credential) {
         return api("POST", "/api/passkey/register/verify", { credential: credential });
-      }, function (e) { throw { message: ceremonyMessage(e) }; });
+      }, function (e) {
+        var dup = ceremonyName(e) === "InvalidStateError" || (e && e.code === "ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED");
+        throw { message: dup ? DUPLICATE : failed };
+      });
     }).then(function (r) {
       if (!r.ok) throw { message: messageOf(r), status: r.status };
       return r.data;
@@ -77,8 +115,8 @@
   function passkeySignIn(autofill) {
     return api("POST", "/api/passkey/options", {}).then(function (r) {
       if (!r.ok) throw { message: messageOf(r) };
-      return W.startAuthentication({ optionsJSON: r.data, useBrowserAutofill: autofill }).catch(function (e) {
-        throw { message: ceremonyMessage(e) };
+      return W.startAuthentication({ optionsJSON: r.data, useBrowserAutofill: autofill }).catch(function () {
+        throw { message: SIGNIN_FAILED };
       });
     }).then(function (credential) {
       return api("POST", "/api/passkey/verify", { credential: credential });
@@ -91,21 +129,29 @@
   // ---- /login and /authorize (signed out) --------------------------------------------
   function initLogin() {
     var next = body.dataset.next || "/account";
-    var err = $("error");
     var go = function () { location.assign(next); };
-    var supported = W && W.browserSupportsWebAuthn();
+    var signin = $("signin");
     var passkey = $("passkey");
+    var hint = $("passkey-hint");
+    var hintText = hint.textContent;
+    var pkErr = $("passkey-error");
+    var err = $("error");
+    var form = $("password-form");
+    var u = form.username, p = form.password;
 
     passkey.addEventListener("click", function () {
+      say(pkErr, "");
       say(err, "");
-      if (!supported) {
-        say(err, "This browser can't use passkeys. Sign in with your password instead.");
-        return;
-      }
-      busy(passkey, true);
+      if (!supported) return say(pkErr, "This browser can't use passkeys. Sign in with your password instead.");
+      disableAll(signin, true);
+      passkey.setAttribute("aria-busy", "true");
+      say(hint, WAITING);
       passkeySignIn(false).then(go, function (e) {
-        busy(passkey, false);
-        say(err, e && typeof e.message === "string" ? e.message : GENERIC);
+        disableAll(signin, false);
+        passkey.setAttribute("aria-busy", "false");
+        say(hint, hintText);
+        say(pkErr, e && typeof e.message === "string" && e.message ? e.message : SIGNIN_FAILED);
+        passkey.focus();
       });
     });
 
@@ -116,16 +162,17 @@
       });
     }
 
-    var form = $("password-form");
+    var clear = function () { say(err, ""); invalid(u, false); invalid(p, false); };
+    u.addEventListener("input", clear);
+    p.addEventListener("input", clear);
+
     form.addEventListener("submit", function (ev) {
       ev.preventDefault();
-      say(err, "");
-      var u = form.username, p = form.password;
-      u.removeAttribute("aria-invalid");
-      p.removeAttribute("aria-invalid");
+      clear();
+      say(pkErr, "");
       if (!u.value.trim() || !p.value) {
-        if (!u.value.trim()) u.setAttribute("aria-invalid", "true");
-        if (!p.value) p.setAttribute("aria-invalid", "true");
+        invalid(u, !u.value.trim());
+        invalid(p, !p.value);
         say(err, "Enter your username and password.");
         (u.value.trim() ? p : u).focus();
         return;
@@ -135,38 +182,55 @@
       api("POST", "/api/password", { username: u.value.trim(), password: p.value }).then(function (r) {
         if (!r.ok) {
           busy(button, false);
+          if (r.status === 401) { invalid(u, true); invalid(p, true); }
           say(err, messageOf(r));
           p.value = "";
-          p.focus();
+          u.focus();
           return;
         }
-        offerPasskey(r.data.username, go);
+        offerPasskey(r.data.username);
       });
     });
 
-    function offerPasskey(username, done) {
+    // Once after a password sign-in: offer a passkey, unless this device said "Not now" lately.
+    function offerPasskey(username) {
       var key = "watchy.passkey-offer." + username;
-      var asked = false;
-      try { asked = localStorage.getItem(key) === "1"; } catch (e) { /* private mode */ }
-      if (!supported || asked) return done();
+      var last = 0;
+      try { last = Number(localStorage.getItem(key)) || 0; } catch (e) { /* private mode */ }
+      if (!supported || Date.now() - last < OFFER_DAYS * 86400000) return go();
       api("GET", "/api/passkeys").then(function (r) {
-        if (!r.ok || r.data.length) return done();
-        var remember = function () { try { localStorage.setItem(key, "1"); } catch (e) { /* ignore */ } };
-        $("signin").hidden = true;
-        $("offer").hidden = false;
-        $("offer-add").focus();
-        $("offer-skip").addEventListener("click", function () { remember(); done(); });
+        if (!r.ok || r.data.length) return go();
+        say($("offer-user"), "Signed in as " + username);
+        show("offer");
+        $("offer-skip").addEventListener("click", function () {
+          try { localStorage.setItem(key, String(Date.now())); } catch (e) { /* ignore */ }
+          go();
+        });
         $("offer-add").addEventListener("click", function () {
           var b = $("offer-add");
           busy(b, true);
           say($("offer-error"), "");
-          addPasskey().then(function () { remember(); done(); }, function (e) {
+          addPasskey("Creating the passkey was cancelled or didn't work. Try again.").then(go, function (e) {
             busy(b, false);
             say($("offer-error"), e.message);
           });
         });
       });
     }
+  }
+
+  // ---- /authorize (signed in): "Signing you in…" after Continue ---------------------------
+  function initAuthorize() {
+    var form = $("authorize-form");
+    form.addEventListener("submit", function (ev) {
+      var cont = ev.submitter && ev.submitter.value === "continue";
+      if (cont) say($("authorize-status"), "Signing you in…");
+      // After the browser has read the form, so the pressed button's value is still sent.
+      setTimeout(function () { disableAll(form, true); }, 0);
+    });
+    window.addEventListener("pageshow", function (ev) {
+      if (ev.persisted) { disableAll(form, false); say($("authorize-status"), ""); }
+    });
   }
 
   // ---- /link: approve a TV --------------------------------------------------------------
@@ -177,12 +241,20 @@
     var code = "";
     var norm = function (s) { return s.toUpperCase().replace(/[^A-Z0-9]/g, ""); };
 
+    input.addEventListener("input", function () {
+      var start = input.selectionStart, end = input.selectionEnd;
+      input.value = input.value.toUpperCase();
+      try { input.setSelectionRange(start, end); } catch (e) { /* ignore */ }
+      say(err, "");
+      invalid(input, false);
+    });
+
     function lookup() {
       say(err, "");
       code = norm(input.value);
-      input.removeAttribute("aria-invalid");
+      invalid(input, false);
       if (code.length !== 8) {
-        input.setAttribute("aria-invalid", "true");
+        invalid(input, true);
         say(err, "Enter the 8-character code from your TV.");
         input.focus();
         return;
@@ -193,22 +265,22 @@
         busy(button, false);
         if (r.status === 401) return toLogin();
         if (!r.ok) {
-          input.setAttribute("aria-invalid", "true");
+          invalid(input, true);
           say(err, messageOf(r));
           input.focus();
           return;
         }
-        $("approve-title").textContent = "Approve sign-in on " + r.data.name + " (" + (PLATFORMS[r.data.platform] || r.data.platform) + ")?";
-        $("approve-code").textContent = code.slice(0, 4) + "-" + code.slice(4);
-        $("enter").hidden = true;
-        $("approve").hidden = false;
-        $("approve-title").setAttribute("tabindex", "-1");
-        $("approve-title").focus();
+        var platform = PLATFORMS[r.data.platform] || r.data.platform;
+        say($("approve-title"), "Approve sign-in on " + r.data.name + " (" + platform + ")?");
+        say($("approve-name"), r.data.name);
+        say($("approve-platform"), platform);
+        say($("approve-code"), code.slice(0, 4) + "-" + code.slice(4));
+        show("approve");
       });
     }
 
     function decide(approve) {
-      say(err, "");
+      say($("approve-error"), "");
       var a = $("approve-btn"), d = $("deny");
       busy(a, true);
       busy(d, true);
@@ -217,17 +289,13 @@
         if (!r.ok) {
           busy(a, false);
           busy(d, false);
-          say(err, messageOf(r));
+          say($("approve-error"), messageOf(r));
           return;
         }
-        $("approve").hidden = true;
-        $("done").hidden = false;
-        $("done-title").textContent = approve ? "Your TV is signing in" : "Sign-in denied";
-        $("done-text").textContent = approve
-          ? "It takes a few seconds. You can close this page."
-          : "The TV wasn't signed in. If you didn't start this, you can ignore it.";
-        $("done-title").setAttribute("tabindex", "-1");
-        $("done-title").focus();
+        $("done-tile").hidden = !approve;
+        say($("done-title"), approve ? "Your TV is signed in." : "Your TV wasn't signed in.");
+        say($("done-text"), approve ? "You can close this page." : "You can close this page. To try again, start signing in on the TV.");
+        show("done");
       });
     }
 
@@ -238,9 +306,99 @@
     else input.focus();
   }
 
+  // ---- /setup: first sign-in from a one-time link -------------------------------------------
+  function initSetup() {
+    var form = $("setup-form");
+    var choose = $("choose");
+    var hint = $("passkey-hint");
+    var hintText = hint.textContent;
+    var pkErr = $("passkey-error");
+    var signedIn = false;
+
+    // Uses the link once and signs this browser in; later steps reuse that session.
+    function session() {
+      if (signedIn) return Promise.resolve();
+      return api("POST", "/setup", "t=" + encodeURIComponent(form.t.value), { accept: "application/json" }).then(function (r) {
+        if (!r.ok) throw { message: messageOf(r) };
+        signedIn = true;
+      });
+    }
+
+    function createPasskey() {
+      say(pkErr, "");
+      if (!supported) return say(pkErr, "This browser can't make passkeys. Use a password, or open the link on another device.");
+      var b = $("create-passkey");
+      disableAll(choose, true);
+      b.setAttribute("aria-busy", "true");
+      say(hint, WAITING);
+      session().then(function () {
+        return addPasskey("Creating the passkey was cancelled or didn't work. Try again or use a password.");
+      }).then(function () {
+        show("passkey-done");
+      }, function (e) {
+        disableAll(choose, false);
+        b.setAttribute("aria-busy", "false");
+        say(hint, hintText);
+        say(pkErr, e.message || GENERIC);
+        b.focus();
+      });
+    }
+
+    function passwordStep() {
+      say(pkErr, "");
+      var b = $("use-password");
+      busy(b, true);
+      session().then(function () {
+        busy(b, false);
+        show("password-step");
+        $("new").focus();
+      }, function (e) {
+        busy(b, false);
+        say(pkErr, e.message || GENERIC);
+      });
+    }
+
+    form.addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      if (ev.submitter && ev.submitter.value === "password") passwordStep();
+      else createPasskey();
+    });
+
+    var pw = $("setup-password");
+    var input = $("new");
+    var err = $("password-error");
+    input.addEventListener("input", function () { say(err, ""); invalid(input, false); });
+    pw.addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      say(err, "");
+      if (input.value.length < 10) {
+        invalid(input, true);
+        say(err, "Use at least 10 characters.");
+        input.focus();
+        return;
+      }
+      var b = pw.querySelector("button[type=submit]");
+      busy(b, true);
+      api("POST", "/api/password/change", { "new": input.value }).then(function (r) {
+        busy(b, false);
+        if (!r.ok) {
+          invalid(input, true);
+          say(err, messageOf(r));
+          input.focus();
+          return;
+        }
+        input.value = "";
+        show("password-done");
+      });
+    });
+    $("password-back").addEventListener("click", function () { show("choose"); });
+    $("add-password").addEventListener("click", function () { show("password-step"); input.focus(); });
+  }
+
   // ---- /account ---------------------------------------------------------------------------
   function initAccount() {
     var hasPassword = body.dataset.hasPassword === "1";
+    var dialog = $("confirm");
 
     function el(tag, cls, text) {
       var e = document.createElement(tag);
@@ -248,78 +406,105 @@
       if (text !== undefined) e.textContent = text;
       return e;
     }
-    function button(text, cls, onClick) {
-      var b = el("button", "btn btn-sm " + cls, text);
+    function button(text, cls, label, onClick) {
+      var b = el("button", "btn btn-text" + (cls ? " " + cls : ""), text);
       b.type = "button";
+      if (label) b.setAttribute("aria-label", label);
       b.addEventListener("click", onClick);
       return b;
     }
-    /** A destructive button that asks once more in place instead of a dialog. */
-    function confirmButton(text, confirmText, onConfirm) {
-      var armed = false, timer;
-      var b = button(text, "btn-danger", function () {
-        if (!armed) {
-          armed = true;
-          b.textContent = confirmText;
-          timer = setTimeout(function () { armed = false; b.textContent = text; }, 4000);
-          return;
-        }
-        clearTimeout(timer);
-        onConfirm(b);
+
+    /** Asks in a modal dialog; resolves true when the person confirms. */
+    function confirmAction(title, text, action, from) {
+      if (!dialog.showModal) return Promise.resolve(true);
+      say($("confirm-title"), title);
+      say($("confirm-body"), text);
+      say($("confirm-ok"), action);
+      return new Promise(function (resolve) {
+        dialog.addEventListener("close", function onClose() {
+          dialog.removeEventListener("close", onClose);
+          if (from && document.body.contains(from)) from.focus();
+          resolve(dialog.returnValue === "ok");
+        });
+        dialog.returnValue = "";
+        dialog.showModal();
+        $("confirm-cancel").focus();
       });
-      return b;
     }
 
-    function loadPasskeys() {
+    function row(name, meta, tag) {
+      var li = el("li");
+      var main = el("div", "item-main");
+      var title = el("div", "item-name");
+      title.appendChild(el("span", "", name));
+      if (tag) title.appendChild(el("span", "tag", tag));
+      main.appendChild(title);
+      main.appendChild(el("div", "item-meta", meta));
+      li.appendChild(main);
+      var actions = el("div", "item-actions");
+      li.appendChild(actions);
+      return { li: li, main: main, actions: actions };
+    }
+
+    function loadPasskeys(focusId) {
       var err = $("pk-error");
       return api("GET", "/api/passkeys").then(function (r) {
         if (r.status === 401) return toLogin();
         if (!r.ok) return say(err, messageOf(r));
         var list = $("passkeys");
         list.textContent = "";
-        if (!r.data.length) list.appendChild(el("li", "dim", "No passkeys yet."));
+        if (!r.data.length) list.appendChild(el("li", "empty", "No passkeys yet."));
         r.data.forEach(function (p) {
-          var li = el("li");
-          var main = el("div", "item-main");
-          var name = el("div", "item-name", p.name);
-          var meta = el("div", "item-meta", "Added " + date(p.created_at) + (p.last_used_at ? " · Last used " + date(p.last_used_at) : ""));
-          main.appendChild(name);
-          main.appendChild(meta);
-          var actions = el("div", "item-actions");
-          actions.appendChild(button("Rename", "btn-quiet", function () { rename(li, main, actions, p); }));
-          actions.appendChild(confirmButton("Remove", "Remove it?", function (b) {
-            busy(b, true);
-            api("DELETE", "/api/passkeys/" + encodeURIComponent(p.id)).then(function (r) {
-              if (r.status === 401) return toLogin();
-              if (!r.ok) { busy(b, false); return say(err, messageOf(r)); }
-              say(err, "");
-              loadPasskeys();
-            });
+          var meta = "Created " + when(p.created_at, true) + " · " + (p.last_used_at ? "Last used " + when(p.last_used_at) : "Not used yet");
+          var x = row(p.name, meta);
+          var rename = button("Rename", "", "Rename passkey " + p.name, function () { renameForm(x, p); });
+          rename.dataset.id = "rename-" + p.id;
+          x.actions.appendChild(rename);
+          x.actions.appendChild(button("Remove", "btn-danger", "Remove passkey " + p.name, function (ev) {
+            var b = ev.currentTarget;
+            confirmAction("Remove the passkey “" + p.name + "”?",
+              "You won't be able to sign in with it any more. Also delete it from the device's password manager.", "Remove", b)
+              .then(function (ok) {
+                if (!ok) return;
+                say(err, "");
+                done($("pk-status"), "");
+                busy(b, true);
+                api("DELETE", "/api/passkeys/" + encodeURIComponent(p.id)).then(function (r) {
+                  if (r.status === 401) return toLogin();
+                  busy(b, false);
+                  if (!r.ok) return say(err, messageOf(r));
+                  done($("pk-status"), "Passkey removed: " + p.name + ".");
+                  loadPasskeys();
+                });
+              });
           }));
-          li.appendChild(main);
-          li.appendChild(actions);
-          list.appendChild(li);
+          list.appendChild(x.li);
         });
+        if (focusId) {
+          var f = list.querySelector('[data-id="' + focusId + '"]');
+          if (f) f.focus();
+        }
       });
     }
 
-    function rename(li, main, actions, p) {
+    function renameForm(x, p) {
       var form = el("form", "item-main");
       var label = el("label", "", "Passkey name");
       var input = el("input");
       input.type = "text";
       input.value = p.name;
       input.maxLength = 60;
-      input.id = "rename-" + Math.random().toString(36).slice(2);
+      input.id = "rename-input";
       label.htmlFor = input.id;
       form.appendChild(label);
       form.appendChild(input);
       var save = el("div", "item-actions");
-      var cancel = button("Cancel", "btn-quiet", function () { loadPasskeys(); });
-      var ok = el("button", "btn btn-sm btn-primary", "Save");
+      var cancel = function () { loadPasskeys("rename-" + p.id); };
+      var ok = el("button", "btn btn-secondary btn-hug", "Save");
       ok.type = "submit";
-      save.appendChild(cancel);
       save.appendChild(ok);
+      save.appendChild(button("Cancel", "", "", cancel));
+      input.addEventListener("keydown", function (ev) { if (ev.key === "Escape") { ev.preventDefault(); cancel(); } });
       form.addEventListener("submit", function (ev) {
         ev.preventDefault();
         busy(ok, true);
@@ -327,13 +512,19 @@
           if (r.status === 401) return toLogin();
           if (!r.ok) { busy(ok, false); return say($("pk-error"), messageOf(r)); }
           say($("pk-error"), "");
-          loadPasskeys();
+          loadPasskeys("rename-" + p.id);
         });
       });
-      li.replaceChild(form, main);
-      li.replaceChild(save, actions);
+      x.li.replaceChild(form, x.main);
+      x.li.replaceChild(save, x.actions);
       input.focus();
       input.select();
+    }
+
+    function deviceMeta(d) {
+      var os = PLATFORMS[d.platform] || d.platform;
+      var where = d.kind === "web" ? "Web browser" : d.kind === "app" ? os + " app" : os;
+      return where + " · Last seen " + when(d.last_seen_at);
     }
 
     function loadDevices() {
@@ -344,41 +535,44 @@
         var list = $("devices");
         list.textContent = "";
         r.data.forEach(function (d) {
-          var li = el("li");
-          var main = el("div", "item-main");
-          var name = el("div", "item-name", d.name);
-          if (d.current) name.appendChild(el("span", "badge", "This browser"));
-          var where = d.kind === "web" && d.platform === "web" ? "Browser" : (KINDS[d.kind] || d.kind) + " · " + (PLATFORMS[d.platform] || d.platform);
-          main.appendChild(name);
-          main.appendChild(el("div", "item-meta", where + " · Last active " + date(d.last_seen_at)));
-          var actions = el("div", "item-actions");
-          actions.appendChild(confirmButton("Sign out", "Sign out?", function (b) {
-            busy(b, true);
-            api("DELETE", "/api/devices/" + encodeURIComponent(d.id)).then(function (r) {
-              if (d.current || r.status === 401) return location.assign("/login");
-              if (!r.ok) { busy(b, false); return say(err, messageOf(r)); }
+          var x = row(d.name, deviceMeta(d), d.current ? "This device" : "");
+          x.actions.appendChild(button("Sign out", "btn-danger", "Sign out " + d.name, function (ev) {
+            var b = ev.currentTarget;
+            if (d.current) return signOut(b);
+            confirmAction("Sign out " + d.name + "?",
+              d.kind === "tv" ? "It stops playing and has to sign in again with a new code." : "It has to sign in again to keep watching.",
+              "Sign out", b).then(function (ok) {
+              if (!ok) return;
               say(err, "");
-              loadDevices();
+              busy(b, true);
+              api("DELETE", "/api/devices/" + encodeURIComponent(d.id)).then(function (r) {
+                if (r.status === 401) return location.assign("/login");
+                busy(b, false);
+                if (!r.ok) return say(err, messageOf(r));
+                done($("dev-status"), d.name + " is signed out.");
+                loadDevices();
+              });
             });
           }));
-          li.appendChild(main);
-          li.appendChild(actions);
-          list.appendChild(li);
+          list.appendChild(x.li);
         });
       });
+    }
+
+    function signOut(b) {
+      busy(b, true);
+      api("POST", "/api/signout").then(function () { location.assign("/login"); });
     }
 
     var add = $("add-passkey");
     add.addEventListener("click", function () {
       say($("pk-error"), "");
-      if (!(W && W.browserSupportsWebAuthn())) {
-        return say($("pk-error"), "This browser can't make passkeys. Try another browser or device.");
-      }
+      done($("pk-status"), "");
+      if (!supported) return say($("pk-error"), "This browser can't make passkeys. Try another browser or device.");
       busy(add, true);
-      addPasskey().then(function () {
+      addPasskey("Creating the passkey was cancelled or didn't work. Try again.").then(function (p) {
         busy(add, false);
-        var notice = $("setup-notice");
-        if (notice) notice.hidden = true;
+        done($("pk-status"), "Passkey added: " + p.name + ".");
         loadPasskeys();
       }, function (e) {
         busy(add, false);
@@ -387,46 +581,74 @@
       });
     });
 
+    // Password: the section button opens an inline form.
     var pw = $("password-change");
+    var open = $("pw-open");
+    var cur = $("current"), nw = $("new");
+    var curErr = $("current-error"), newErr = $("new-error");
+    function resetForm() {
+      cur.value = ""; nw.value = "";
+      say(curErr, ""); say(newErr, "");
+      invalid(cur, false); invalid(nw, false);
+    }
+    function setOpen(on) {
+      pw.hidden = !on;
+      open.hidden = on;
+      open.setAttribute("aria-expanded", on ? "true" : "false");
+      if (on) { done($("pw-status"), ""); (hasPassword ? cur : nw).focus(); }
+      else { resetForm(); open.focus(); }
+    }
+    open.addEventListener("click", function () { setOpen(true); });
+    $("pw-cancel").addEventListener("click", function () { setOpen(false); });
+    pw.addEventListener("keydown", function (ev) { if (ev.key === "Escape") setOpen(false); });
+    cur.addEventListener("input", function () { say(curErr, ""); invalid(cur, false); });
+    nw.addEventListener("input", function () { say(newErr, ""); invalid(nw, false); });
     pw.addEventListener("submit", function (ev) {
       ev.preventDefault();
-      say($("pw-error"), "");
-      say($("pw-status"), "");
-      var next = pw["new"].value;
-      if (next.length < 10) {
-        pw["new"].setAttribute("aria-invalid", "true");
-        say($("pw-error"), "Use at least 10 characters.");
-        pw["new"].focus();
-        return;
+      say(curErr, ""); say(newErr, "");
+      if (hasPassword && !cur.value) {
+        invalid(cur, true);
+        say(curErr, "Enter your current password.");
+        return cur.focus();
       }
-      pw["new"].removeAttribute("aria-invalid");
+      if (nw.value.length < 10) {
+        invalid(nw, true);
+        say(newErr, "Use at least 10 characters.");
+        return nw.focus();
+      }
       var b = pw.querySelector("button[type=submit]");
       busy(b, true);
-      api("POST", "/api/password/change", { current: pw.current.value, "new": next }).then(function (r) {
+      api("POST", "/api/password/change", hasPassword ? { current: cur.value, "new": nw.value } : { "new": nw.value }).then(function (r) {
         busy(b, false);
-        if (!r.ok) return say($("pw-error"), messageOf(r));
-        say($("pw-status"), hasPassword ? "Password changed." : "Password set.");
+        if (r.status === 401 && hasPassword) {
+          invalid(cur, true);
+          say(curErr, messageOf(r));
+          return cur.focus();
+        }
+        if (!r.ok) {
+          invalid(nw, true);
+          say(newErr, messageOf(r));
+          return nw.focus();
+        }
+        var was = hasPassword;
         hasPassword = true;
-        pw.current.closest(".field").hidden = false;
-        pw.querySelector("label[for=new]").textContent = "New password";
-        b.textContent = "Change password";
-        pw.current.value = "";
-        pw["new"].value = "";
-        var notice = $("setup-notice");
-        if (notice) notice.hidden = true;
+        cur.closest(".field").hidden = false;
+        say($("pw-text"), "A backup for when a passkey isn't at hand.");
+        say(open, "Change password");
+        setOpen(false);
+        done($("pw-status"), was ? "Password changed." : "Password set.");
       });
     });
 
-    $("signout").addEventListener("click", function () {
-      busy($("signout"), true);
-      api("POST", "/api/signout").then(function () { location.assign("/login"); });
-    });
+    $("signout").addEventListener("click", function () { signOut($("signout")); });
 
     loadPasskeys();
     loadDevices();
   }
 
   if (page === "login") initLogin();
+  else if (page === "authorize") initAuthorize();
   else if (page === "link") initLink();
+  else if (page === "setup") initSetup();
   else if (page === "account") initAccount();
 })();

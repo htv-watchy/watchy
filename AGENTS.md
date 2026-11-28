@@ -16,7 +16,7 @@
 ## Server (`server/`, the key backend at key.zuxi.me)
 - Stack: TypeScript run directly by Node 24 (type stripping, no build step), Hono on `@hono/node-server`, SQLite via `node:sqlite`, `bcryptjs`. No other runtime dependencies.
 - Code: `src/server.ts` (entry), `src/app.ts` (middleware + routes), `src/routes/api.ts`, `src/routes/passkeys.ts`, `src/routes/pages.ts`, `src/http.ts` (auth, cookie, errors), `src/store.ts` (schema + queries), `src/admin.ts` (CLI). Full table: `server/README.md`.
-- Pages: server-rendered HTML in `src/pages/render.ts`, one stylesheet `src/pages/key.css`, one script `src/pages/key.js` (plain browser JS, DOM text only, no innerHTML). Colors and focus come from `src/pages/generated.ts`; after a token or brand change run `cd server && node scripts/build-assets.ts` (a test catches a stale file). The page designs live in the Watchy Figma file.
+- Pages: server-rendered HTML in `src/pages/render.ts`, one stylesheet `src/pages/key.css`, one script `src/pages/key.js` (plain browser JS, DOM text only, no innerHTML). Colors and focus come from `src/pages/generated.ts`; after a token or brand change run `cd server && node scripts/build-assets.ts` (a test catches a stale file). The page designs live on the `key.zuxi.me` page of the Watchy Figma file (node `26:17`); fonts are self-hosted from `src/pages/fonts/` (SIL OFL 1.1).
 - WebAuthn: RP ID `key.zuxi.me`, origin `https://key.zuxi.me`; never change them (every passkey would stop working).
 - TypeScript rules: only erasable syntax (no enums, no parameter properties, no namespaces), `import type` for types, `.ts` extensions in imports.
 - Data: one SQLite file `KEY_DB` (default `/data/key.db`) on a volume. Tokens and codes are stored as SHA-256 only.

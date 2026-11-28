@@ -305,6 +305,8 @@ Content-Type: application/json
 
 - `current` is required when the account already has a password. `new` is at least 10
   characters.
+- **200** `{"ok": true}` on success. **401** `{"error": "Current password is wrong."}`. **400**
+  `{"error": "Use at least 10 characters."}`.
 
 ## Sessions on key.zuxi.me and devices
 
@@ -467,7 +469,7 @@ GET https://key.zuxi.me/api/device/lookup?user_code=WXYZ2345
 
 - **200** `{"name": "Living room TV", "platform": "androidtv", "expires_in": 512}`
 - **404** `{"error": "That code isn't valid. Check the code on your TV."}`
-- **410** expired.
+- **410** `{"error": "That code has expired. Your TV shows a new code; enter that one."}`
 - Failed lookups count toward the rate limit.
 
 ```http

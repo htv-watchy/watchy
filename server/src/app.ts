@@ -62,7 +62,8 @@ export function createApp(opts: AppOptions) {
   app.use("*", async (c, next) => {
     c.set("ip", clientIp(peer(c), c.req.header("x-forwarded-for")));
     await next();
-    c.header("Cache-Control", "no-store");
+    // Everything is no-store except what a route marks cacheable (the fonts).
+    if (!c.res.headers.has("Cache-Control")) c.header("Cache-Control", "no-store");
     c.header("X-Content-Type-Options", "nosniff");
     c.header("Referrer-Policy", "no-referrer");
     c.header("X-Frame-Options", "DENY");

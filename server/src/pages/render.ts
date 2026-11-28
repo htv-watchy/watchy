@@ -1,24 +1,42 @@
-// Server-rendered HTML for the key.zuxi.me pages, in the Split layout: "Sign in with a passkey"
-// is the main button and the username and password form is the fallback. One stylesheet
-// (/assets/key.css) and one script (/assets/key.js, with the bundled @simplewebauthn/browser).
+// Server-rendered HTML for the key.zuxi.me pages, drawn on the "key.zuxi.me" page of the Watchy
+// Figma file. Sign-in pages (/login, /authorize, /link, /setup) use the Split layout: the art
+// panel (always Dark) and a 400 px content column. /account has its own full-width layout.
+// One stylesheet (/assets/key.css) and one script (/assets/key.js, with the bundled
+// @simplewebauthn/browser).
 
 import { WORDMARK_SVG } from "./generated.ts";
 
 export const esc = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
-const KEY_ICON =
-  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M10.85 12.15 19 4"/><path d="m18 5 2 2"/><path d="m15 8 2 2"/></svg>';
+// Key/Icon/* from the Figma file, 16 px, recoloured with currentColor.
+const svg = (inner: string, size = 16) =>
+  `<svg class="icon" width="${size}" height="${size}" viewBox="0 0 16 16" fill="none" aria-hidden="true" focusable="false">${inner}</svg>`;
+export const ICONS = {
+  key: (size?: number) => svg('<path fill="currentColor" d="M5.983 11.343C5.983 10.989 6.123 10.65 6.373 10.4C6.623 10.15 6.963 10.009 7.316 10.009H7.431C7.608 10.009 7.777 9.939 7.902 9.814L8.445 9.271L8.516 9.209C8.692 9.077 8.924 9.039 9.136 9.113C9.92 9.386 10.773 9.385 11.556 9.11C12.34 8.835 13.006 8.302 13.448 7.599C13.889 6.896 14.078 6.064 13.985 5.239C13.892 4.414 13.521 3.644 12.934 3.057C12.347 2.47 11.579 2.1 10.754 2.007C9.929 1.913 9.096 2.103 8.393 2.544C7.69 2.985 7.157 3.652 6.882 4.436C6.607 5.219 6.607 6.073 6.88 6.857C6.964 7.098 6.902 7.366 6.721 7.547L2.178 12.089C2.053 12.214 1.983 12.385 1.983 12.561V14.009H3.983V13.343C3.983 12.989 4.123 12.65 4.373 12.4C4.623 12.15 4.963 12.009 5.316 12.009H5.983V11.343ZM7.316 12.009C7.316 12.363 7.176 12.702 6.926 12.952C6.676 13.202 6.336 13.343 5.983 13.343H5.316V14.009C5.316 14.363 5.176 14.702 4.926 14.952C4.676 15.202 4.336 15.343 3.983 15.343H1.983C1.629 15.342 1.291 15.202 1.041 14.952C0.791 14.702 0.65 14.363 0.65 14.009V12.561C0.65 12.03 0.861 11.521 1.236 11.146L5.496 6.886C5.253 5.933 5.297 4.927 5.624 3.994C5.999 2.926 6.725 2.016 7.684 1.414C8.643 0.813 9.778 0.555 10.903 0.682C12.028 0.809 13.077 1.314 13.877 2.114C14.678 2.915 15.183 3.964 15.31 5.089C15.437 6.214 15.179 7.348 14.577 8.307C13.976 9.266 13.066 9.992 11.998 10.368C11.065 10.695 10.059 10.738 9.106 10.495L8.845 10.757C8.47 11.132 7.962 11.342 7.431 11.343H7.316V12.009ZM12.316 7.15C12.777 7.15 13.15 6.777 13.15 6.317C13.15 5.857 12.777 5.483 12.316 5.483C11.856 5.483 11.483 5.857 11.483 6.317C11.483 6.777 11.856 7.15 12.316 7.15Z"/>', size),
+  check: (size?: number) => svg('<path d="M3 8.5L6.5 12L13 4.5" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>', size),
+  tv: (size?: number) => svg('<path d="M2.75 2.25H13.25C14.0784 2.25 14.75 2.92157 14.75 3.75V10.25C14.75 11.0784 14.0784 11.75 13.25 11.75H2.75C1.92157 11.75 1.25 11.0784 1.25 10.25V3.75C1.25 2.92157 1.92157 2.25 2.75 2.25Z" stroke="currentColor" stroke-width="1.5"/><path d="M5 14.25H11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>', size),
+  error: (size?: number) => svg('<circle cx="8" cy="8" r="6.25" stroke="currentColor" stroke-width="1.5"/><rect x="7" y="4" width="2" height="5" rx="1" fill="currentColor"/><circle cx="8" cy="11.5" r="1" fill="currentColor"/>', size),
+};
 
+/** Short names, used in sentences ("Sign in to Watchy on your Mac?"). */
 export const PLATFORM_LABELS: Record<string, string> = {
   web: "browser", macos: "Mac", windows: "Windows", linux: "Linux", ios: "iPhone or iPad",
   android: "Android", androidtv: "Android TV", tizen: "Samsung TV",
 };
 
-type LayoutOpts = { title: string; page: string; data?: Record<string, string>; wide?: boolean; scripts?: boolean };
+/** The platform labels on client and device cards ("macOS · Watchy app", "Android TV"). */
+export const OS_LABELS: Record<string, string> = {
+  web: "Web browser", macos: "macOS", windows: "Windows", linux: "Linux", ios: "iOS",
+  android: "Android", androidtv: "Android TV", tizen: "Samsung TV",
+};
 
-export function layout(body: string, o: LayoutOpts): string {
-  const data = Object.entries(o.data ?? {}).map(([k, v]) => ` data-${k}="${esc(v)}"`).join("");
+const PASSKEY_HINT = "Passkeys use Face ID, Touch ID, Windows Hello or your phone.";
+const TAGLINE = "Live NHL, every broadcast";
+
+type LayoutOpts = { title: string; page: string; data?: Record<string, string>; scripts?: boolean };
+
+function head(title: string): string {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -26,88 +44,142 @@ export function layout(body: string, o: LayoutOpts): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
 <meta name="robots" content="noindex">
-<title>${esc(o.title)} · Watchy</title>
+<title>${esc(title)} · Watchy</title>
 <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+<link rel="preload" href="/assets/fonts/pt-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/barlow-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/key.css">
-</head>
-<body data-page="${esc(o.page)}"${data}>
+</head>`;
+}
+
+const dataAttrs = (data: Record<string, string> = {}) =>
+  Object.entries(data).map(([k, v]) => ` data-${k}="${esc(v)}"`).join("");
+
+const scripts = (on = true) =>
+  on ? '<script src="/assets/simplewebauthn.js" defer></script>\n<script src="/assets/key.js" defer></script>\n' : "";
+
+/** The Split layout: art panel (pinned Dark) and the content column. */
+export function layout(body: string, o: LayoutOpts): string {
+  return `${head(o.title)}
+<body class="split" data-page="${esc(o.page)}"${dataAttrs(o.data)}>
+<header class="art theme-dark">
 <a class="brand" href="/account">${WORDMARK_SVG}</a>
-<main class="card${o.wide ? " wide" : ""}">
+<p class="tagline">${TAGLINE}</p>
+</header>
+<main class="content">
+<div class="column">
 ${body}
+</div>
 </main>
-${o.scripts === false ? "" : '<script src="/assets/simplewebauthn.js" defer></script>\n<script src="/assets/key.js" defer></script>'}
-</body>
+${scripts(o.scripts)}</body>
 </html>
 `;
 }
 
+const signedIn = (username: string) => `<p class="signed-in">Signed in as ${esc(username)}</p>`;
+
+const tile = (icon: string) => `<span class="tile" aria-hidden="true">${icon}</span>`;
+
+const field = (o: { id: string; label: string; type?: string; attrs?: string; hint?: string; errorId?: string; hidden?: boolean; cls?: string }) => {
+  const describedBy = [o.hint ? `${o.id}-hint` : "", o.errorId ?? ""].filter(Boolean).join(" ");
+  return `<div class="field"${o.hidden ? " hidden" : ""}>
+<label for="${o.id}">${esc(o.label)}</label>
+<input id="${o.id}" name="${o.id}" type="${o.type ?? "text"}"${o.cls ? ` class="${o.cls}"` : ""}${describedBy ? ` aria-describedby="${describedBy}"` : ""} ${o.attrs ?? ""}>
+${o.hint ? `<p class="hint" id="${o.id}-hint">${esc(o.hint)}</p>\n` : ""}${o.errorId ? `<p class="field-error" role="alert" id="${o.errorId}"></p>\n` : ""}</div>`;
+};
+
 /** The Split sign-in: passkey first, then the password form. Used by /login and by /authorize when signed out. */
-export function loginBody(o: { heading?: string; lead?: string } = {}): string {
-  return `<div id="signin">
-<h1>${esc(o.heading ?? "Sign in to Watchy")}</h1>
-${o.lead ? `<p class="lead">${esc(o.lead)}</p>` : ""}
-<button class="btn btn-primary" id="passkey" type="button">${KEY_ICON}Sign in with a passkey</button>
+export function loginBody(): string {
+  return `<div class="stack" id="signin">
+<h1>Sign in</h1>
+<div class="group">
+<button class="btn btn-primary btn-icon" id="passkey" type="button">${ICONS.key()}Sign in with a passkey</button>
+<p class="hint" id="passkey-hint" role="status">${PASSKEY_HINT}</p>
+<p class="alert-box" role="alert" id="passkey-error"></p>
+</div>
 <div class="divider" aria-hidden="true">or</div>
-<form id="password-form" novalidate>
-<div class="field"><label for="username">Username</label>
-<input id="username" name="username" type="text" autocomplete="username webauthn" autocapitalize="none" autocorrect="off" spellcheck="false" required></div>
-<div class="field"><label for="password">Password</label>
-<input id="password" name="password" type="password" autocomplete="current-password" required></div>
+<form class="form" id="password-form" novalidate>
+${field({ id: "username", label: "Username", attrs: 'placeholder="username" autocomplete="username webauthn" autocapitalize="none" autocorrect="off" spellcheck="false" required' })}
+${field({ id: "password", label: "Password", type: "password", attrs: 'autocomplete="current-password" required', errorId: "error" })}
 <button class="btn btn-secondary" type="submit">Sign in</button>
 </form>
-<p class="alert" role="alert" id="error"></p>
 </div>
-<div id="offer" hidden>
-<h1>Add a passkey for faster sign-in</h1>
-<p class="lead">Next time, sign in with your face, fingerprint or screen lock instead of typing a password.</p>
-<div class="row"><button class="btn btn-quiet" id="offer-skip" type="button">Not now</button><button class="btn btn-primary" id="offer-add" type="button">Add</button></div>
-<p class="alert" role="alert" id="offer-error"></p>
+<div class="stack" id="offer" hidden>
+<p class="signed-in" id="offer-user"></p>
+<div class="group">
+${tile(ICONS.key(20))}
+<div class="heading-group"><h1 tabindex="-1">Add a passkey for faster sign-in</h1>
+<p class="hint">${PASSKEY_HINT}</p></div>
+</div>
+<div class="group-tight">
+<button class="btn btn-primary btn-icon" id="offer-add" type="button">${ICONS.key()}Add</button>
+<button class="btn btn-text btn-center" id="offer-skip" type="button">Not now</button>
+</div>
+<p class="alert-box" role="alert" id="offer-error"></p>
 </div>`;
 }
 
 export const loginPage = (next: string) =>
   layout(loginBody(), { title: "Sign in", page: "login", data: { next } });
 
-export function authorizePage(o: { deviceName: string; username: string; fields: Record<string, string> }): string {
+/** A client or device card: tile, name, platform line, and optionally the TV code. */
+const deviceCard = (o: { name: string; meta: string; code?: string; ids?: { name: string; meta: string; code: string } }) =>
+  `<div class="device-card">
+${tile(ICONS.tv(20))}
+<div class="device-text"><p class="device-name"${o.ids ? ` id="${o.ids.name}"` : ""}>${esc(o.name)}</p><p class="device-meta"${o.ids ? ` id="${o.ids.meta}"` : ""}>${esc(o.meta)}</p></div>
+${o.code !== undefined ? `<p class="device-code"${o.ids ? ` id="${o.ids.code}"` : ""}>${esc(o.code)}</p>` : ""}
+</div>`;
+
+export function authorizePage(o: { deviceName: string; clientLabel: string; username: string; fields: Record<string, string> }): string {
   const hidden = Object.entries(o.fields).map(([k, v]) => `<input type="hidden" name="${esc(k)}" value="${esc(v)}">`).join("\n");
   return layout(
-    `<h1>Sign in to Watchy on ${esc(o.deviceName)}?</h1>
-<p class="lead">You're signed in as <strong>${esc(o.username)}</strong>. Continue only if you started this sign-in yourself.</p>
-<form method="post" action="/authorize">
+    `<div class="stack">
+<div class="intro">${signedIn(o.username)}
+<h1>Sign in to Watchy on ${esc(o.deviceName)}?</h1></div>
+${deviceCard({ name: o.deviceName, meta: o.clientLabel })}
+<form class="group" method="post" action="/authorize" id="authorize-form">
 ${hidden}
-<div class="row"><button class="btn btn-quiet" name="action" value="cancel" type="submit">Cancel</button><button class="btn btn-primary" name="action" value="continue" type="submit">Continue</button></div>
-</form>`,
-    { title: "Sign in", page: "authorize", scripts: false },
+<div class="buttons">
+<button class="btn btn-primary" name="action" value="continue" type="submit" autofocus>Continue</button>
+<button class="btn btn-secondary" name="action" value="cancel" type="submit">Cancel</button>
+</div>
+<p class="status" role="status" id="authorize-status"></p>
+</form>
+</div>`,
+    { title: "Sign in", page: "authorize" },
   );
-}
-
-export function authorizeLoginPage(deviceName: string, next: string): string {
-  return layout(loginBody({ lead: `to continue on ${deviceName}` }), { title: "Sign in", page: "login", data: { next } });
 }
 
 export function linkPage(o: { code: string; username: string }): string {
   return layout(
-    `<div id="enter">
-<h1>Sign in on your TV</h1>
-<p class="lead">Enter the code shown on your TV.</p>
-<form id="code-form" novalidate>
-<div class="field"><label for="code">Code</label>
-<input id="code" class="code" name="code" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="12" value="${esc(o.code)}" required></div>
+    `<div class="stack" id="enter">
+<div class="intro">${signedIn(o.username)}
+<h1>Enter the code on your TV</h1></div>
+<form class="form" id="code-form" novalidate>
+${field({ id: "code", label: "Code", cls: "code", errorId: "error", attrs: `placeholder="XXXX-XXXX" inputmode="text" autocomplete="one-time-code" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="12" value="${esc(o.code)}" required` })}
 <button class="btn btn-primary" type="submit">Continue</button>
 </form>
 </div>
-<div id="approve" hidden>
-<h1 id="approve-title"></h1>
-<p class="code-display" id="approve-code"></p>
-<p class="warning">Only approve if this code is on your TV right now.</p>
-<div class="row"><button class="btn btn-quiet" id="deny" type="button">Deny</button><button class="btn btn-primary" id="approve-btn" type="button">Approve</button></div>
+<div class="stack" id="approve" hidden>
+<div class="intro">${signedIn(o.username)}
+<h1 id="approve-title" tabindex="-1"></h1></div>
+${deviceCard({ name: "", meta: "", code: "", ids: { name: "approve-name", meta: "approve-platform", code: "approve-code" } })}
+<p class="warning">${ICONS.error()}<span>Only approve if this code is on your TV right now.</span></p>
+<div class="group">
+<div class="buttons">
+<button class="btn btn-primary" id="approve-btn" type="button">Approve</button>
+<button class="btn btn-secondary" id="deny" type="button">Deny</button>
 </div>
-<div id="done" hidden>
-<h1 id="done-title"></h1>
-<p class="lead" id="done-text"></p>
+<p class="alert-box" role="alert" id="approve-error"></p>
 </div>
-<p class="alert" role="alert" id="error"></p>
-<p class="faint footer">Signed in as ${esc(o.username)} · <a href="/account">Your account</a></p>`,
+</div>
+<div class="stack" id="done" hidden>
+<div class="group" role="status">
+<span class="tile" id="done-tile" aria-hidden="true">${ICONS.check(20)}</span>
+<div class="heading-group"><h1 id="done-title" tabindex="-1"></h1>
+<p class="body" id="done-text"></p></div>
+</div>
+</div>`,
     { title: "Sign in on your TV", page: "link" },
   );
 }
@@ -115,58 +187,126 @@ export function linkPage(o: { code: string; username: string }): string {
 export function setupPage(o: { username: string; token: string } | null): string {
   if (!o) {
     return layout(
-      `<h1>This setup link doesn't work</h1>
-<p class="lead">Setup links work once, for 24 hours. Ask for a new one.</p>
-<a class="btn btn-secondary" href="/login">Sign in</a>`,
+      `<div class="stack"><div class="heading-group"><h1>This setup link has expired</h1>
+<p class="body">Setup links work once and for 24 hours. Ask the person who runs your Watchy server for a new one.</p></div></div>`,
       { title: "Set up", page: "setup", scripts: false },
     );
   }
+  const account = `<p class="signed-in">Account: ${esc(o.username)}</p>`;
   return layout(
-    `<h1>Set up Watchy</h1>
-<p class="lead">Hi ${esc(o.username)}. Next you'll add a passkey or a password, so you can sign in on your TV, phone and computer.</p>
-<form method="post" action="/setup">
+    `<div class="stack" id="choose">
+<div class="intro">${account}
+<div class="heading-group"><h1 tabindex="-1">Set up your Watchy account</h1>
+<p class="body">Add a passkey to sign in without a password. You can add a password too, or use only a password.</p></div></div>
+<form class="stack" method="post" action="/setup" id="setup-form">
 <input type="hidden" name="t" value="${esc(o.token)}">
-<button class="btn btn-primary" type="submit">Continue</button>
-</form>`,
-    { title: "Set up", page: "setup", scripts: false },
-  );
-}
-
-export function accountPage(o: { username: string; hasPassword: boolean; setup: boolean }): string {
-  return layout(
-    `<div class="head"><h1>Your account</h1><button class="btn btn-quiet btn-sm" id="signout" type="button">Sign out</button></div>
-<p class="dim">Signed in as <strong>${esc(o.username)}</strong></p>
-${o.setup ? `<div class="notice" id="setup-notice"><strong>Almost done.</strong> Add a passkey or set a password below, so you can sign in next time.</div>` : ""}
-<section aria-labelledby="pk-h">
-<h2 id="pk-h">Passkeys</h2>
-<p class="dim">Sign in with your face, fingerprint or screen lock. No password to type.</p>
-<ul class="items" id="passkeys" aria-live="polite"></ul>
-<button class="btn btn-secondary" id="add-passkey" type="button">Add a passkey</button>
-<p class="alert" role="alert" id="pk-error"></p>
-</section>
-<section aria-labelledby="pw-h">
-<h2 id="pw-h">Password</h2>
-<form id="password-change" novalidate>
-<div class="field"${o.hasPassword ? "" : " hidden"}><label for="current">Current password</label>
-<input id="current" name="current" type="password" autocomplete="current-password"></div>
-<div class="field"><label for="new">${o.hasPassword ? "New password" : "Password"}</label>
-<input id="new" name="new" type="password" autocomplete="new-password" minlength="10" aria-describedby="new-hint" required>
-<p class="faint" id="new-hint">At least 10 characters.</p></div>
-<button class="btn btn-secondary" type="submit">${o.hasPassword ? "Change password" : "Set password"}</button>
-<p class="alert" role="alert" id="pw-error"></p>
-<p class="status" role="status" id="pw-status"></p>
+<div class="group">
+<button class="btn btn-primary btn-icon" id="create-passkey" name="action" value="passkey" type="submit">${ICONS.key()}Create passkey</button>
+<p class="hint" id="passkey-hint" role="status">${PASSKEY_HINT}</p>
+<p class="alert-box" role="alert" id="passkey-error"></p>
+</div>
+<div class="divider" aria-hidden="true">or</div>
+<button class="btn btn-secondary" id="use-password" name="action" value="password" type="submit">Use a password instead</button>
 </form>
-</section>
-<section aria-labelledby="dev-h">
-<h2 id="dev-h">Devices</h2>
-<p class="dim">Everywhere you're signed in to Watchy.</p>
-<ul class="items" id="devices" aria-live="polite"></ul>
-<p class="alert" role="alert" id="dev-error"></p>
-</section>`,
-    { title: "Your account", page: "account", wide: true, data: { "has-password": o.hasPassword ? "1" : "0" } },
+</div>
+<div class="stack" id="password-step" hidden>
+<div class="intro">${account}
+<h1 tabindex="-1">Set a password</h1></div>
+<form class="form" id="setup-password" novalidate>
+${field({ id: "new", label: "New password", type: "password", hint: "At least 10 characters.", errorId: "password-error", attrs: 'autocomplete="new-password" minlength="10" required' })}
+<div class="group-tight">
+<button class="btn btn-primary" type="submit">Save password</button>
+<button class="btn btn-text btn-center" id="password-back" type="button">Back</button>
+</div>
+</form>
+</div>
+<div class="stack" id="passkey-done" hidden>
+<div class="group">
+${tile(ICONS.check(20))}
+<div class="heading-group"><h1 tabindex="-1">Your passkey is ready</h1>
+<p class="body">You can sign in with it now. Add a password too if you want a backup.</p></div>
+</div>
+<div class="group-tight">
+<a class="btn btn-primary" href="/account">Go to your account</a>
+<button class="btn btn-text btn-center" id="add-password" type="button">Add a password</button>
+</div>
+</div>
+<div class="stack" id="password-done" hidden>
+<div class="group">
+${tile(ICONS.check(20))}
+<div class="heading-group"><h1 tabindex="-1">Your password is set</h1>
+<p class="body">You can sign in with your username and password. A passkey is faster: add one any time from your account.</p></div>
+</div>
+<a class="btn btn-primary" href="/account">Go to your account</a>
+</div>`,
+    { title: "Set up", page: "setup" },
   );
 }
 
-export function errorPage(title: string, message: string): string {
-  return layout(`<h1>${esc(title)}</h1>\n<p class="lead">${esc(message)}</p>`, { title, page: "error", scripts: false });
+/** /account: full-width page with the signed-in header and one 720 px column. */
+export function accountPage(o: { username: string; hasPassword: boolean }): string {
+  return `${head("Your account")}
+<body class="page-account" data-page="account" data-has-password="${o.hasPassword ? "1" : "0"}">
+<header class="topbar">
+<a class="brand" href="/account">${WORDMARK_SVG}</a>
+<div class="topbar-user"><p class="who"><span class="who-prefix">Signed in as </span>${esc(o.username)}</p>
+<button class="btn btn-text btn-danger" id="signout" type="button">Sign out</button></div>
+</header>
+<main class="account">
+<h1>Account</h1>
+<section class="section" aria-labelledby="pk-h">
+<div class="section-head"><div class="section-text"><h2 id="pk-h">Passkeys</h2>
+<p>Sign in with Face ID, Touch ID, Windows Hello or your phone.</p></div>
+<button class="btn btn-secondary btn-hug" id="add-passkey" type="button">Add a passkey</button></div>
+<p class="alert-box" role="alert" id="pk-error"></p>
+<p class="status" role="status" id="pk-status"></p>
+<ul class="list" id="passkeys"></ul>
+</section>
+<section class="section" aria-labelledby="pw-h">
+<div class="section-head"><div class="section-text"><h2 id="pw-h">Password</h2>
+<p id="pw-text">${o.hasPassword ? "A backup for when a passkey isn't at hand." : "No password yet. Add one as a backup to your passkeys."}</p></div>
+<button class="btn btn-secondary btn-hug" id="pw-open" type="button" aria-expanded="false" aria-controls="password-change">${o.hasPassword ? "Change password" : "Set a password"}</button></div>
+<form class="panel form" id="password-change" novalidate hidden>
+${field({ id: "current", label: "Current password", type: "password", errorId: "current-error", hidden: !o.hasPassword, attrs: 'autocomplete="current-password"' })}
+${field({ id: "new", label: "New password", type: "password", hint: "At least 10 characters.", errorId: "new-error", attrs: 'autocomplete="new-password" minlength="10" required' })}
+<div class="row">
+<button class="btn btn-primary btn-hug" type="submit">Save password</button>
+<button class="btn btn-text" id="pw-cancel" type="button">Cancel</button>
+</div>
+</form>
+<p class="status" role="status" id="pw-status"></p>
+</section>
+<section class="section" aria-labelledby="dev-h">
+<div class="section-head"><div class="section-text"><h2 id="dev-h">Devices</h2>
+<p>Apps, TVs and browsers signed in to your account. A device you sign out has to sign in again.</p></div></div>
+<p class="alert-box" role="alert" id="dev-error"></p>
+<p class="status" role="status" id="dev-status"></p>
+<ul class="list" id="devices"></ul>
+</section>
+</main>
+<dialog class="dialog" id="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-body">
+<form method="dialog">
+<h2 id="confirm-title"></h2>
+<p id="confirm-body"></p>
+<div class="dialog-actions">
+<button class="btn btn-secondary btn-hug" value="cancel" id="confirm-cancel" autofocus>Cancel</button>
+<button class="btn btn-text btn-danger" value="ok" id="confirm-ok"></button>
+</div>
+</form>
+</dialog>
+${scripts()}</body>
+</html>
+`;
+}
+
+export function errorPage(title: string, message: string, help?: string): string {
+  return layout(
+    `<div class="stack">
+<h1>${esc(title)}</h1>
+<p class="alert-box" role="alert">${esc(message)}</p>
+${help ? `<p class="body">${esc(help)}</p>` : ""}
+<a class="btn btn-text btn-start" href="/account">Go to your account</a>
+</div>`,
+    { title, page: "error", scripts: false },
+  );
 }

@@ -210,7 +210,7 @@ export function registerPasskeys(app: Hono<Env>, ctx: Ctx) {
       if (current === null || !(await ctx.passwords.verify(current, auth.user.password_hash))) {
         ctx.limits.password.hit(ip);
         log("auth.fail", { reason: "bad_password", method: "password_change" });
-        return err(c, 401, "Your current password isn't right.");
+        return err(c, 401, "Current password is wrong.");
       }
     }
     const problem = checkNewPassword(next);

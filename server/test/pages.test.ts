@@ -60,6 +60,7 @@ test("/authorize refuses a redirect_uri off the allowlist without redirecting", 
     const res = await s.req("GET", `/authorize?${authorizeQuery({ redirect_uri: uri })}`);
     assert.equal(res.status, 400, uri);
     assert.equal(res.headers.get("location"), null);
+    assert.match(await res.text(), /This sign-in link doesn&#39;t work/);
   }
 });
 
@@ -78,7 +79,6 @@ test("/authorize shows the Split sign-in when signed out, then asks before conti
   const q = authorizeQuery({ device_name: "<script>alert(1)</script>" });
   const out = await (await s.req("GET", `/authorize?${q}`)).text();
   assert.match(out, /Sign in with a passkey/);
-  assert.match(out, /to continue on &lt;script&gt;/);
   assert.match(out, /data-next="\/authorize\?redirect_uri=/);
 
   const cookie = await session(s);
@@ -88,6 +88,8 @@ test("/authorize shows the Split sign-in when signed out, then asks before conti
   assert.ok(!html.includes("<script>alert"));
   assert.match(html, /value="continue"/);
   assert.match(html, /value="cancel"/);
+  assert.match(html, /Signed in as alice/);
+  assert.match(html, /macOS · Watchy app/);
   assert.match(res.headers.get("content-security-policy") ?? "", /form-action 'self' watchy:/);
 });
 
@@ -143,26 +145,75 @@ test("/link signs in first, then shows the code form", async () => {
   assert.match(page, />Deny</);
 });
 
-test("/setup only looks on GET, and Continue uses the link once", async () => {
+test("/setup only looks on GET; the form or the page's script uses the link once", async () => {
   const s = setup();
   const user = s.addUser("newbie");
   const t = s.store.addSetupToken(user.id);
   const page = await s.req("GET", `/setup?t=${t}`);
   assert.equal(page.status, 200);
-  assert.match(await page.text(), /Hi newbie/);
+  const html = await page.text();
+  assert.match(html, /Account: newbie/);
+  assert.match(html, /Set up your Watchy account/);
+  assert.ok(html.indexOf("Create passkey") < html.indexOf("Use a password instead"));
   assert.ok(s.store.setupTokenUser(t));
-  const post = () => s.app.request("/setup", {
-    method: "POST", body: `t=${t}`, headers: { "content-type": "application/x-www-form-urlencoded", origin: ORIGIN },
+  const post = (accept?: string) => s.app.request("/setup", {
+    method: "POST", body: `t=${t}`,
+    headers: { "content-type": "application/x-www-form-urlencoded", origin: ORIGIN, ...(accept ? { accept } : {}) },
   });
+  // Without the script: the form posts and the browser goes on to /account.
   const res = await post();
   assert.equal(res.status, 303);
-  assert.equal(res.headers.get("location"), "/account?setup=1");
+  assert.equal(res.headers.get("location"), "/account");
   const cookie = sessionCookie(res)!;
-  const account = await (await s.req("GET", "/account?setup=1", { cookie })).text();
-  assert.match(account, /Almost done/);
-  assert.match(account, />Set password</);
+  const account = await (await s.req("GET", "/account", { cookie })).text();
+  assert.match(account, />Set a password</);
+  assert.match(account, /No password yet/);
   assert.equal((await post()).status, 400);
-  assert.equal((await s.req("GET", `/setup?t=${t}`)).status, 400);
+  const again = await post("application/json");
+  assert.equal(again.status, 400);
+  assert.match((await again.json()).error, /expired/);
+  // A used link: expired, unless this browser is the one it signed in.
+  const used = await s.req("GET", `/setup?t=${t}`);
+  assert.equal(used.status, 400);
+  assert.match(await used.text(), /This setup link has expired/);
+  const mine = await s.req("GET", `/setup?t=${t}`, { cookie });
+  assert.equal(mine.status, 302);
+  assert.equal(mine.headers.get("location"), "/account");
+});
+
+test("/setup with the page's script gets JSON and a session for the next step", async () => {
+  const s = setup();
+  const user = s.addUser("newbie");
+  const t = s.store.addSetupToken(user.id);
+  const res = await s.app.request("/setup", {
+    method: "POST", body: `t=${t}&action=password`,
+    headers: { "content-type": "application/x-www-form-urlencoded", origin: ORIGIN, accept: "application/json" },
+  });
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { ok: true });
+  const cookie = sessionCookie(res)!;
+  const set = await s.req("POST", "/api/password/change", { body: { new: "long enough pw" }, cookie, origin: ORIGIN });
+  assert.equal(set.status, 200);
+  const cross = await s.app.request("/setup", {
+    method: "POST", body: `t=${s.store.addSetupToken(user.id)}`,
+    headers: { "content-type": "application/x-www-form-urlencoded", origin: "https://evil.example", accept: "application/json" },
+  });
+  assert.equal(cross.status, 403);
+});
+
+test("fonts are self-hosted, cacheable and allowed by the page CSP", async () => {
+  const s = setup();
+  const font = await s.req("GET", "/assets/fonts/pt-sans-latin-400-normal.woff2");
+  assert.equal(font.status, 200);
+  assert.equal(font.headers.get("content-type"), "font/woff2");
+  assert.match(font.headers.get("cache-control") ?? "", /max-age=/);
+  assert.equal((await s.req("GET", "/assets/fonts/OFL.txt")).status, 404);
+  assert.equal((await s.req("GET", "/assets/fonts/other.woff2")).status, 404);
+  const login = await s.req("GET", "/login");
+  assert.match(login.headers.get("content-security-policy") ?? "", /font-src 'self'/);
+  const css = await (await s.req("GET", "/assets/key.css")).text();
+  assert.match(css, /\.theme-dark \{/);
+  assert.match(css, /@font-face \{ font-family: "Barlow"/);
 });
 
 test("/account needs a session", async () => {

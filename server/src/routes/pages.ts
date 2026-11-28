@@ -7,13 +7,19 @@ import { readFileSync } from "node:fs";
 import { normalizeUserCode } from "../crypto.ts";
 import { browserName } from "../devices.ts";
 import { PLATFORMS, type Platform } from "../store.ts";
-import { sameOrigin, sessionOf, setSession, type C, type Ctx, type Env } from "../http.ts";
+import { MSG, err, sameOrigin, sessionOf, setSession, type C, type Ctx, type Env } from "../http.ts";
 import { ICON_SVG, TOKENS_CSS } from "../pages/generated.ts";
 import {
-  PLATFORM_LABELS, accountPage, authorizeLoginPage, authorizePage, errorPage, linkPage, loginPage, setupPage,
+  OS_LABELS, PLATFORM_LABELS, accountPage, authorizePage, errorPage, linkPage, loginPage, setupPage,
 } from "../pages/render.ts";
 
 const file = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8");
+
+// Self-hosted fonts (SIL OFL 1.1, see src/pages/fonts/OFL.txt), read once at start.
+const FONTS = new Map<string, Buffer>(
+  ["barlow-latin-700-normal", "pt-sans-latin-400-normal", "pt-sans-latin-700-normal", "pt-mono-latin-400-normal"]
+    .map((n) => [`${n}.woff2`, readFileSync(new URL(`../pages/fonts/${n}.woff2`, import.meta.url))] as const),
+);
 
 const ASSETS = {
   css: TOKENS_CSS + "\n" + file("../pages/key.css"),
@@ -41,7 +47,7 @@ export function isAllowedRedirect(uri: string, ctx: Ctx): boolean {
 }
 
 type AuthorizeParams =
-  | { ok: true; redirectUri: string; state: string; challenge: string; deviceName: string; platform: Platform; fields: Record<string, string> }
+  | { ok: true; redirectUri: string; state: string; challenge: string; deviceName: string; clientLabel: string; platform: Platform; fields: Record<string, string> }
   | { ok: false; redirectUri?: string; state?: string };
 
 function parseAuthorize(get: (k: string) => string | undefined, ctx: Ctx): AuthorizeParams {
@@ -56,8 +62,12 @@ function parseAuthorize(get: (k: string) => string | undefined, ctx: Ctx): Autho
     return { ok: false, redirectUri, state };
   }
   const deviceName = rawName || (platform === "web" ? "the website" : `your ${PLATFORM_LABELS[platform]}`);
+  // The client card's platform line: "Web browser · watchy.zuxi.me" or "macOS · Watchy app".
+  const clientLabel = platform === "web" && /^https?:/.test(redirectUri)
+    ? `${OS_LABELS.web} · ${new URL(redirectUri).host}`
+    : `${OS_LABELS[platform]} · Watchy app`;
   return {
-    ok: true, redirectUri, state, challenge, deviceName, platform,
+    ok: true, redirectUri, state, challenge, deviceName, clientLabel, platform,
     fields: { redirect_uri: redirectUri, code_challenge: challenge, code_challenge_method: "S256", state, device_name: rawName, platform },
   };
 }
@@ -68,7 +78,7 @@ export function registerPages(app: Hono<Env>, ctx: Ctx) {
   const { store, config, log } = ctx;
 
   const csp = (formAction = "'self'") =>
-    `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; ` +
+    `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; ` +
     `form-action ${formAction}; frame-ancestors 'none'; base-uri 'none'`;
 
   const html = (c: C, body: string, status: 200 | 400 | 403 = 200, formAction?: string) => {
@@ -76,11 +86,22 @@ export function registerPages(app: Hono<Env>, ctx: Ctx) {
     return c.html(body, status);
   };
 
+  const invalidRequest = (c: C) => html(c, errorPage(
+    "This sign-in link doesn't work",
+    "The app or website sent a sign-in request that Watchy can't accept.",
+    "Go back to the Watchy app or website and start signing in again.",
+  ), 400);
+
   // ---- Assets -------------------------------------------------------------------------
   app.get("/assets/key.css", (c) => c.body(ASSETS.css, 200, { "Content-Type": "text/css; charset=utf-8" }));
   app.get("/assets/key.js", (c) => c.body(ASSETS.js, 200, { "Content-Type": "text/javascript; charset=utf-8" }));
   app.get("/assets/simplewebauthn.js", (c) => c.body(ASSETS.webauthn, 200, { "Content-Type": "text/javascript; charset=utf-8" }));
   app.get("/assets/icon.svg", (c) => c.body(ICON_SVG, 200, { "Content-Type": "image/svg+xml" }));
+  app.get("/assets/fonts/:name", (c) => {
+    const font = FONTS.get(c.req.param("name"));
+    if (!font) return c.notFound();
+    return c.body(new Uint8Array(font), 200, { "Content-Type": "font/woff2", "Cache-Control": "public, max-age=604800" });
+  });
   app.get("/favicon.ico", (c) => c.redirect("/assets/icon.svg", 301));
 
   app.get("/", (c) => c.redirect("/account", 302));
@@ -96,14 +117,14 @@ export function registerPages(app: Hono<Env>, ctx: Ctx) {
   app.get("/authorize", (c) => {
     const p = parseAuthorize((k) => c.req.query(k), ctx);
     if (!p.ok) {
-      if (!p.redirectUri) return html(c, errorPage("This sign-in link isn't valid", "Go back to the app and start signing in again."), 400);
+      if (!p.redirectUri) return invalidRequest(c);
       return c.redirect(withParams(p.redirectUri, { error: "invalid_request", ...(p.state ? { state: p.state } : {}) }), 302);
     }
     const auth = sessionOf(c, ctx);
-    if (!auth) return html(c, authorizeLoginPage(p.deviceName, c.req.path + "?" + new URL(c.req.url).searchParams));
+    if (!auth) return html(c, loginPage(c.req.path + "?" + new URL(c.req.url).searchParams));
     // Never continues on its own: the person presses Continue or Cancel.
     const origin = /^https?:/.test(p.redirectUri) ? new URL(p.redirectUri).origin : p.redirectUri.split(":")[0] + ":";
-    return html(c, authorizePage({ deviceName: p.deviceName, username: auth.user.username, fields: p.fields }), 200, `'self' ${origin}`);
+    return html(c, authorizePage({ deviceName: p.deviceName, clientLabel: p.clientLabel, username: auth.user.username, fields: p.fields }), 200, `'self' ${origin}`);
   });
 
   app.post("/authorize", async (c) => {
@@ -112,7 +133,7 @@ export function registerPages(app: Hono<Env>, ctx: Ctx) {
     const get = (k: string) => (typeof form[k] === "string" ? (form[k] as string) : undefined);
     const p = parseAuthorize(get, ctx);
     if (!p.ok) {
-      if (!p.redirectUri) return html(c, errorPage("This sign-in link isn't valid", "Go back to the app and start signing in again."), 400);
+      if (!p.redirectUri) return invalidRequest(c);
       return c.redirect(withParams(p.redirectUri, { error: "invalid_request", ...(p.state ? { state: p.state } : {}) }), 303);
     }
     const auth = sessionOf(c, ctx);
@@ -139,28 +160,35 @@ export function registerPages(app: Hono<Env>, ctx: Ctx) {
     // Looking only: link previews must not use the link up. Continue (POST) uses it.
     const t = c.req.query("t") ?? "";
     const user = t ? store.setupTokenUser(t) : undefined;
+    // A used link opened again in the browser that used it: that browser is signed in.
+    if (!user && sessionOf(c, ctx)) return c.redirect("/account", 302);
     return html(c, setupPage(user ? { username: user.username, token: t } : null), user ? 200 : 400);
   });
 
+  // Uses the link and signs this browser in. The page's script calls it with fetch (Accept:
+  // application/json) and then adds the passkey or password on the same page; without the
+  // script the form posts here and the browser goes on to /account.
   app.post("/setup", async (c) => {
-    if (!sameOrigin(c, ctx)) return html(c, errorPage("This request isn't allowed", "Open your setup link again."), 403);
+    const wantsJson = (c.req.header("accept") ?? "").includes("application/json");
+    const expired = "This setup link has expired. Ask the person who runs your Watchy server for a new one.";
+    if (!sameOrigin(c, ctx)) {
+      return wantsJson ? err(c, 403, MSG.forbidden) : html(c, errorPage("This request isn't allowed", "Open your setup link again."), 403);
+    }
     const form = await c.req.parseBody();
     const t = typeof form.t === "string" ? form.t : "";
     const user = t ? store.takeSetupToken(t) : undefined;
-    if (!user || user.disabled_at) return html(c, setupPage(null), 400);
+    if (!user || user.disabled_at) return wantsJson ? err(c, 400, expired) : html(c, setupPage(null), 400);
     const { token } = store.addDevice(user.id, { kind: "web", platform: "web", name: browserName(c.req.header("user-agent")), version: "" }, true);
     setSession(c, token);
     log("auth.ok", { user: user.username, method: "setup_link", kind: "session" });
-    return c.redirect("/account?setup=1", 303);
+    return wantsJson ? c.json({ ok: true }) : c.redirect("/account", 303);
   });
 
   // ---- /account ---------------------------------------------------------------------------
   app.get("/account", (c) => {
     const auth = sessionOf(c, ctx);
     if (!auth) return c.redirect("/login?next=%2Faccount", 302);
-    const hasPassword = !!auth.user.password_hash;
-    const setup = c.req.query("setup") === "1" && !hasPassword && store.passkeysOf(auth.user.id).length === 0;
-    return html(c, accountPage({ username: auth.user.username, hasPassword, setup }));
+    return html(c, accountPage({ username: auth.user.username, hasPassword: !!auth.user.password_hash }));
   });
 
   // ---- App link files ---------------------------------------------------------------------

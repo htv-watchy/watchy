@@ -1,7 +1,8 @@
 // Builds src/pages/generated.ts from the shared design files, so the image (whose build
 // context is server/) doesn't need them:
 //   - CSS custom properties from ../tokens/watchy.tokens.json (Dark by default, Light on
-//     prefers-color-scheme: light; the standard focus mode);
+//     prefers-color-scheme: light, and .theme-dark to pin a part of the page to Dark, like
+//     the art panel; the standard focus mode);
 //   - the wordmark outline and app icon from ../brand/.
 // Run after a token or brand change: `node scripts/build-assets.ts`. A test fails when the
 // committed file is out of date.
@@ -44,6 +45,10 @@ export function build(): string {
     "  :root {",
     ...roles(tokens.color.light).map((l) => "  " + l),
     "  }",
+    "}",
+    ".theme-dark {",
+    "  color-scheme: dark;",
+    ...roles(tokens.color.dark),
     "}",
     "",
   ].join("\n");
