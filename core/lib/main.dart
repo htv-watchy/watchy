@@ -6,6 +6,7 @@ import 'api.dart';
 import 'guide.dart';
 import 'home.dart';
 import 'models.dart';
+import 'nav.dart';
 import 'player.dart';
 import 'settings.dart';
 import 'setup.dart';
@@ -118,7 +119,7 @@ class _ShellState extends State<Shell> {
   Widget build(BuildContext context) {
     final c = context.c;
     Widget tab(String label, int i) {
-      final sel = _tab == i;
+      final sel = (_tab == 1 ? 1 : 0) == i; // Settings (2) is a dialog on desktop: show Home
       return Padding(
         padding: const EdgeInsets.only(right: 6),
         child: TextButton(
@@ -136,6 +137,8 @@ class _ShellState extends State<Shell> {
     }
 
     final live = (_channels == null) ? null : buildGames(_channels!, _guide);
+    final form = FormFactor.of(context);
+    if (form.touch) return _touchShell(form, live);
     return Scaffold(
       body: Column(children: [
         Padding(
@@ -167,11 +170,52 @@ class _ShellState extends State<Shell> {
         Expanded(
           child: live == null
               ? Center(child: CircularProgressIndicator(color: c.accent))
-              : _tab == 0
-                  ? HomeView(games: live, error: _error, onPlay: _play)
-                  : GuideView(channels: _channels!, programmes: _guide, onPlay: _play),
+              : _tab == 1
+                  ? GuideView(channels: _channels!, programmes: _guide, onPlay: _play)
+                  : HomeView(games: live, error: _error, onPlay: _play),
         ),
       ]),
+    );
+  }
+
+  /// Phone and tablet: wordmark header, Home / Guide / Settings in the bottom nav, pull to refresh.
+  /// The phone Settings tab has its own title instead of the header (Figma `20:466`).
+  Widget _touchShell(FormFactor form, List<Game>? live) {
+    final c = context.c;
+    final settings = _tab == 2;
+    final body = settings
+        ? SettingsView(prefs: widget.api.prefs, username: widget.api.username, onSignOut: () => widget.onSignOut(null))
+        : live == null
+            ? Center(child: CircularProgressIndicator(color: c.accent))
+            : RefreshIndicator(
+                onRefresh: _load,
+                color: c.accent,
+                backgroundColor: c.surface,
+                notificationPredicate: (n) => n.metrics.axis == Axis.vertical,
+                child: _tab == 1 ? GuideView(channels: _channels!, programmes: _guide, onPlay: _play) : HomeView(games: live, error: _error, onPlay: _play),
+              );
+    return Scaffold(
+      body: SafeArea(
+        bottom: false,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (!(settings && form == FormFactor.phone))
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 8, 6),
+              child: Row(children: [
+                const Wordmark(size: 26),
+                const Spacer(),
+                if (_error != null && !settings) Flexible(child: Text(_error!, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.type.bodyS.copyWith(color: c.error))),
+                // Desktop windows narrower than 1100 get this layout too: a mouse can't pull to refresh,
+                // so they keep the Refresh button. iOS and Android never have an update.
+                if (updaterSupported() && !settings) IconButton(tooltip: 'Refresh', onPressed: _load, icon: Icon(Ph.retry, color: c.dim, size: 24)),
+                if (_update != null)
+                  IconButton(tooltip: 'Update to ${_update!.version}', onPressed: () => installUpdate(context, _update!), icon: Icon(Ph.update, color: c.accent, size: 24)),
+              ]),
+            ),
+          Expanded(child: body),
+        ]),
+      ),
+      bottomNavigationBar: BottomNav(selected: _tab, onSelect: (i) => setState(() => _tab = i)),
     );
   }
 }

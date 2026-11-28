@@ -1,0 +1,107 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:watchy_mac/api.dart';
+import 'package:watchy_mac/main.dart';
+import 'package:watchy_mac/nav.dart';
+import 'package:watchy_mac/settings.dart';
+import 'package:watchy_mac/streams.dart';
+import 'package:watchy_mac/ui.dart';
+
+void main() {
+  test('form factor by width: phone < 600, tablet 600-1100, desktop above', () {
+    expect(FormFactor.forWidth(390), FormFactor.phone);
+    expect(FormFactor.forWidth(599), FormFactor.phone);
+    expect(FormFactor.forWidth(600), FormFactor.tablet);
+    expect(FormFactor.forWidth(834), FormFactor.tablet);
+    expect(FormFactor.forWidth(1100), FormFactor.tablet);
+    expect(FormFactor.forWidth(1101), FormFactor.desktop);
+    expect(FormFactor.forWidth(1280), FormFactor.desktop);
+  });
+
+  late SharedPreferences prefs;
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({
+      'username': 'marcus',
+      'password': 'p',
+      'secret': 's',
+      'base': 'https://example.invalid'
+    });
+    prefs = await SharedPreferences.getInstance();
+    appearance.value = Appearance.system;
+  });
+
+  Future<List<String?>> pumpShell(WidgetTester t, Size size) async {
+    t.view.physicalSize = size;
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final signOuts = <String?>[];
+    await t.pumpWidget(MaterialApp(
+      theme: watchyTheme(Brightness.dark),
+      builder: (context, child) => Theme(
+          data: Theme.of(context).copyWith(extensions: [
+            WatchyType.forWidth(MediaQuery.sizeOf(context).width),
+            WatchyColors.of(context)
+          ]),
+          child: child!),
+      home: Shell(api: Api(prefs), onSignOut: signOuts.add),
+    ));
+    await t.pump(const Duration(seconds: 1));
+    addTearDown(
+        () => t.pumpWidget(const SizedBox())); // cancels the Shell's timers
+    return signOuts;
+  }
+
+  testWidgets('phone: bottom nav switches to Settings, which signs out',
+      (t) async {
+    final signOuts = await pumpShell(t, const Size(390, 844));
+    expect(find.byType(BottomNav), findsOneWidget);
+    expect(find.byTooltip('Sign out'), findsNothing); // no desktop header
+    await t.tap(find.bySemanticsLabel('Settings'));
+    await t.pump();
+    expect(find.byType(SettingsView), findsOneWidget);
+    expect(find.text('marcus'), findsOneWidget);
+    expect(find.byType(Wordmark),
+        findsNothing); // phone Settings has its own title
+    await t.tap(find.text('Sign out'));
+    expect(signOuts, [null]);
+  });
+
+  testWidgets('tablet keeps the wordmark header on Settings', (t) async {
+    await pumpShell(t, const Size(834, 1194));
+    await t.tap(find.bySemanticsLabel('Settings'));
+    await t.pump();
+    expect(find.byType(SettingsView), findsOneWidget);
+    expect(find.byType(Wordmark), findsOneWidget);
+  });
+
+  testWidgets('desktop keeps the header tabs and no bottom nav', (t) async {
+    await pumpShell(t, const Size(1280, 800));
+    expect(find.byType(BottomNav), findsNothing);
+    expect(find.byTooltip('Settings'), findsOneWidget);
+    expect(find.byTooltip('Sign out'), findsOneWidget);
+  });
+
+  testWidgets('Settings segments save Appearance and Stream format', (t) async {
+    await pumpShell(t, const Size(390, 844));
+    await t.tap(find.bySemanticsLabel('Settings'));
+    await t.pump();
+    await t.tap(find.bySemanticsLabel('Light'));
+    await t.pumpAndSettle();
+    expect(AppearanceSetting.read(prefs), Appearance.light);
+    expect(appearance.value, Appearance.light);
+    expect(
+        find.text('Always light, whatever your phone uses.'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('MPEG-TS'));
+    await t.pump();
+    expect(Streams.setting(prefs),
+        StreamFormat.values.firstWhere((f) => f.label == 'MPEG-TS'));
+  });
+
+  test('Theme hint names the device and the current platform appearance', () {
+    expect(Appearance.system.hint('phone', Brightness.dark),
+        'Follows your phone’s appearance, which is Dark right now.');
+    expect(Appearance.system.hint('device', Brightness.light),
+        'Follows your device’s appearance, which is Light right now.');
+  });
+}

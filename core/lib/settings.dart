@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'icons.dart';
+import 'nav.dart';
 import 'streams.dart';
 import 'ui.dart';
 
@@ -12,6 +14,13 @@ enum Appearance {
   final String label;
   final ThemeMode mode;
   const Appearance(this.label, this.mode);
+
+  /// The line under the Theme choice. [device] is "phone" or "device"; [platform] is the OS setting now.
+  String hint(String device, Brightness platform) => switch (this) {
+        system => 'Follows your $device\u2019s appearance, which is ${platform == Brightness.dark ? 'Dark' : 'Light'} right now.',
+        light => 'Always light, whatever your $device uses.',
+        dark => 'Always dark, whatever your $device uses.',
+      };
 }
 
 /// The saved Appearance choice (pref `appearance`, default System).
@@ -80,3 +89,135 @@ Future<void> showSettings(BuildContext context, SharedPreferences prefs) => show
         );
       }),
     );
+
+/// Phone and tablet Settings tab (Figma `20:466` phone, `33:2491` tablet): Appearance, Playback, Account.
+/// Same saved settings as the desktop dialog. Tablet centres a 560-wide content column under the header.
+class SettingsView extends StatefulWidget {
+  final SharedPreferences prefs;
+  final String username;
+  final VoidCallback onSignOut;
+  const SettingsView({super.key, required this.prefs, required this.username, required this.onSignOut});
+  @override
+  State<SettingsView> createState() => _SettingsViewState();
+}
+
+class _SettingsViewState extends State<SettingsView> {
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c, t = context.type, prefs = widget.prefs;
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    final theme = AppearanceSetting.read(prefs), format = Streams.setting(prefs);
+    Widget overline(String s) => Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(s, style: t.overline.copyWith(color: c.faint)));
+    Widget label(String s) => Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(s, style: t.labelL.copyWith(color: c.text)));
+    Widget hint(String s) => Padding(padding: const EdgeInsets.only(top: 10), child: Text(s, style: t.bodyS.copyWith(color: c.dim)));
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: phone ? double.infinity : 600),
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(20, phone ? 4 : 0, 20, 24),
+          children: [
+            Padding(padding: const EdgeInsets.only(bottom: 24), child: Text('Settings', style: t.title1.copyWith(color: c.text, height: 34 / 28))),
+            overline('APPEARANCE'),
+            label('Theme'),
+            Segmented<Appearance>(
+              values: Appearance.values,
+              selected: theme,
+              label: (a) => a.label,
+              onSelect: (a) async {
+                await AppearanceSetting.write(prefs, a);
+                appearance.value = a;
+                if (mounted) setState(() {});
+              },
+            ),
+            hint(theme.hint(phone ? 'phone' : 'device', MediaQuery.platformBrightnessOf(context))),
+            const SizedBox(height: 28),
+            overline('PLAYBACK'),
+            label('Stream format'),
+            Segmented<StreamFormat>(
+              values: StreamFormat.values,
+              selected: format,
+              label: (f) => f.label,
+              onSelect: (f) async {
+                await Streams.setSetting(prefs, f);
+                if (mounted) setState(() {});
+              },
+            ),
+            hint(format.hint),
+            const SizedBox(height: 28),
+            overline('ACCOUNT'),
+            if (widget.username.isNotEmpty) Text(widget.username, style: t.labelL.copyWith(color: c.text)),
+            Padding(padding: const EdgeInsets.only(top: 2), child: Text('Signed in with a password', style: t.bodyS.copyWith(color: c.dim))),
+            const SizedBox(height: 16),
+            SizedBox(
+              height: 46,
+              child: FilledButton.icon(
+                onPressed: widget.onSignOut,
+                style: FilledButton.styleFrom(
+                  backgroundColor: c.accentDim,
+                  foregroundColor: c.text,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  textStyle: t.label,
+                ),
+                icon: const Icon(Ph.signOut, size: 20),
+                label: const Text('Sign out'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Segmented setting (Figma "Segment" 9:44): a bordered bg track with equal-width options;
+/// the selected one gets surface-hi, text colour and the 4×24 accent bar.
+class Segmented<T> extends StatelessWidget {
+  final List<T> values;
+  final T selected;
+  final String Function(T) label;
+  final ValueChanged<T> onSelect;
+  const Segmented({super.key, required this.values, required this.selected, required this.label, required this.onSelect});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(color: c.bg, border: Border.all(color: c.strokeStrong), borderRadius: BorderRadius.circular(10)),
+      child: Row(children: [
+        for (final (i, v) in values.indexed) ...[
+          if (i > 0) const SizedBox(width: 4),
+          Expanded(
+            child: Semantics(
+              selected: v == selected,
+              button: true,
+              excludeSemantics: true,
+              label: label(v),
+              child: Material(
+                color: v == selected ? c.surfaceHi : Colors.transparent,
+                borderRadius: BorderRadius.circular(8),
+                child: InkWell(
+                  onTap: () => onSelect(v),
+                  borderRadius: BorderRadius.circular(8),
+                  focusColor: c.accent.withValues(alpha: .25),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 44),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 8, 8, 6),
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        Text(label(v), maxLines: 1, overflow: TextOverflow.ellipsis, style: context.type.labelS.copyWith(color: v == selected ? c.text : c.dim)),
+                        const SizedBox(height: 5),
+                        SelectedBar(v == selected),
+                      ]),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ]),
+    );
+  }
+}

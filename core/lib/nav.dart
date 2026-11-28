@@ -1,0 +1,114 @@
+import 'package:flutter/material.dart';
+import 'icons.dart';
+import 'ui.dart';
+
+/// Layout by window width: phone under 600, tablet 600 to 1100, desktop above.
+/// Phone and tablet get the bottom nav; desktop keeps the header tabs.
+enum FormFactor {
+  phone,
+  tablet,
+  desktop;
+
+  static FormFactor forWidth(double width) => width < 600
+      ? phone
+      : width <= 1100
+          ? tablet
+          : desktop;
+  static FormFactor of(BuildContext context) =>
+      forWidth(MediaQuery.sizeOf(context).width);
+  bool get touch => this != desktop;
+}
+
+/// The three phone and tablet destinations, in bottom nav order (Shell's tab index).
+const navTabs = [
+  ('Home', Ph.home),
+  ('Guide', Ph.guide),
+  ('Settings', Ph.settings)
+];
+
+/// Phone and tablet bottom nav (Figma "Tab bar / Phone" 28:136): surface fill, stroke top border,
+/// 120-wide items 24 apart. Selected: text icon and label with a 4×24 accent bar; rest: dim.
+class BottomNav extends StatelessWidget {
+  final int selected;
+  final ValueChanged<int> onSelect;
+  const BottomNav({super.key, required this.selected, required this.onSelect});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final bottom = MediaQuery.paddingOf(context).bottom;
+    return Container(
+      decoration: BoxDecoration(
+          color: c.surface, border: Border(top: BorderSide(color: c.stroke))),
+      padding: EdgeInsets.only(top: 6, bottom: bottom > 8 ? bottom : 8),
+      child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        for (final (i, (label, icon)) in navTabs.indexed) ...[
+          if (i > 0) const SizedBox(width: 24),
+          Flexible(
+              child: _NavItem(
+                  label: label,
+                  icon: icon,
+                  selected: i == selected,
+                  onTap: () => onSelect(i))),
+        ],
+      ]),
+    );
+  }
+}
+
+class _NavItem extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+  const _NavItem(
+      {required this.label,
+      required this.icon,
+      required this.selected,
+      required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final fg = selected ? c.text : c.dim;
+    return Semantics(
+      selected: selected,
+      button: true,
+      excludeSemantics: true,
+      label: label,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        focusColor: c.accent.withValues(alpha: .25),
+        child: SizedBox(
+          width: 120,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 8, bottom: 6),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Icon(icon, size: 24, color: fg),
+              const SizedBox(height: 2),
+              Text(label,
+                  style: context.type.labelXS.copyWith(color: fg), maxLines: 1),
+              const SizedBox(height: 2),
+              SelectedBar(selected),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The Ice selected rule's 4×24 accent bar (bottom nav items, settings segments); clear when not selected.
+class SelectedBar extends StatelessWidget {
+  final bool selected;
+  const SelectedBar(this.selected, {super.key});
+  @override
+  Widget build(BuildContext context) => Container(
+        width: 24,
+        height: 4,
+        decoration: BoxDecoration(
+            color: selected ? context.c.accent : Colors.transparent,
+            borderRadius: BorderRadius.circular(2)),
+      );
+}
