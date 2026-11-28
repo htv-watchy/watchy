@@ -109,6 +109,35 @@ void main() {
       expect(find.byType(GameSheet), findsOneWidget);
     });
 
+    // v2.0.1 on an iPhone showed the desktop row squeezed to one letter per line (all games upcoming).
+    for (final w in [320.0, 375.0, 390.0, 430.0]) {
+      testWidgets('phone ${w.toInt()} wide: hero and rails fit, no desktop rows, no overflow', (t) async {
+        final upcoming = [
+          for (final (i, g) in ['MTL @ VGK', 'NYR @ BOS', 'SEA @ LAK'].indexed)
+            game(g, [for (var k = 0; k < 4; k++) ch('$i$k', g, 'Feed $k')], live: false, start: DateTime.now().add(Duration(hours: i + 1)), end: DateTime.now().add(Duration(hours: i + 4))),
+        ];
+        SharedPreferences.setMockInitialValues({});
+        prefs = await SharedPreferences.getInstance();
+        t.view.physicalSize = Size(w * 3, 844 * 3);
+        t.view.devicePixelRatio = 3;
+        addTearDown(t.view.reset);
+        await t.pumpWidget(MaterialApp(
+          theme: watchyTheme(Brightness.dark),
+          builder: (context, child) => Theme(data: Theme.of(context).copyWith(extensions: [WatchyType.forWidth(MediaQuery.sizeOf(context).width), WatchyColors.of(context)]), child: child!),
+          home: Scaffold(body: HomeView(games: upcoming, onPlay: (_) {}, prefs: prefs)),
+        ));
+        await t.pump();
+        expect(t.takeException(), isNull);
+        expect(find.byType(TouchHome), findsOneWidget);
+        final title = t.getRect(find.text('Canadiens at Golden Knights').first);
+        expect(title.left, greaterThanOrEqualTo(0));
+        expect(title.right, lessThanOrEqualTo(w));
+        expect(title.height, lessThanOrEqualTo(90)); // at most two 28 px lines, not a letter per line
+        expect(find.text('Up next'), findsOneWidget);
+        expect(t.getRect(find.byType(RailCard).first).width, 240);
+      });
+    }
+
     testWidgets('desktop keeps the list Home', (t) async {
       await pump(t, size: const Size(1440, 900));
       expect(find.byType(TouchHome), findsNothing);

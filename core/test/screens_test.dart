@@ -75,4 +75,29 @@ void main() {
       await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/$name.png'));
     });
   }
+
+  // Phone Home at iPhone width (390×844 pt, 3x): hero, rails and game names must fit
+  // (v2.0.1 squeezed the desktop row to one letter per line).
+  testWidgets('home_phone', tags: ['golden'], (t) async {
+    t.view.physicalSize = const Size(390 * 3, 844 * 3);
+    t.view.devicePixelRatio = 3;
+    addTearDown(t.view.reset);
+    await t.runAsync(() async {
+      await t.pumpWidget(MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: watchyTheme(Brightness.dark),
+        builder: (context, child) => Theme(data: Theme.of(context).copyWith(extensions: [WatchyType.forWidth(MediaQuery.sizeOf(context).width), WatchyColors.of(context)]), child: child!),
+        home: Scaffold(body: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Padding(padding: EdgeInsets.fromLTRB(20, 8, 8, 6), child: Wordmark(size: 26)),
+          Expanded(child: HomeView(games: buildGames(channels, programmes), onPlay: (_) {})),
+        ])),
+      ));
+      for (final e in find.byType(Image).evaluate()) {
+        await precacheImage((e.widget as Image).image, e);
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
+    await t.pumpAndSettle();
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/home_phone.png'));
+  });
 }
