@@ -5,7 +5,7 @@ app, Android TV, Tizen) signs in here and gets the stream info `{base, secret, f
 The contract is [`../docs/pi-auth-service.md`](../docs/pi-auth-service.md); this code follows it.
 
 - TypeScript run directly by Node 24 (type stripping, no build step).
-- [Hono](https://hono.dev) on `@hono/node-server`, SQLite through `node:sqlite`, `bcryptjs`,
+- [Hono](https://hono.dev) on `@hono/node-server`, SQLite through `node:sqlite`, `bcryptjs`, `ws` (the relay),
   `@simplewebauthn/server` (and `@simplewebauthn/browser`, served as `/assets/simplewebauthn.js`).
 - Pages are plain server-rendered HTML with one stylesheet and one script, styled from
   `tokens/watchy.tokens.json`. No frontend framework.
@@ -20,6 +20,7 @@ The contract is [`../docs/pi-auth-service.md`](../docs/pi-auth-service.md); this
 | `src/routes/api.ts` | `/auth/key` shim, `/api/password`, `refresh`, `signout`, `token`, `device/*`, `devices` |
 | `src/routes/passkeys.ts` | `/api/passkey/*` (sign-in and registration), `/api/passkeys`, `/api/password/change` |
 | `src/routes/native.ts` | `/api/passkey/native/*`: Face ID and fingerprint passkeys in the phone app (no cookie, `challenge_id`, Android `apk-key-hash` origins) |
+| `src/remote.ts` | Remote control: `GET /api/remote/key` and the WebSocket relay at `/api/remote/ws` (join, presence, send, publish, limits, pings, revocation closes), per [`../docs/remote-control.md`](../docs/remote-control.md) |
 | `src/routes/pages.ts` | The pages `/login`, `/authorize`, `/link`, `/setup`, `/account`, `/assets/*`, `/.well-known/*` |
 | `src/pages/render.ts` | Page HTML, drawn on the `key.zuxi.me` page of the Watchy Figma file (Split layout; `/account` full width). `key.css` and `key.js` are the one stylesheet and script |
 | `src/pages/fonts/` | Barlow Bold, PT Sans and PT Mono (latin woff2 from @fontsource, SIL OFL 1.1 in `OFL.txt`), served at `/assets/fonts/` |
@@ -74,11 +75,27 @@ The image `ghcr.io/htv-watchy/watchy-key` (amd64, arm64) is built by
 service from [`compose.yaml`](compose.yaml) into the stream host's stack and route
 `key.zuxi.me` to `http://key:8790`.
 
+**WebSocket upgrades:** the reverse proxy must pass `Upgrade`/`Connection` headers for
+`/api/remote/ws` (the remote control relay) and keep idle connections open for at least
+90 seconds (the relay pings every 25 s). Caddy does this by default. nginx needs, in the
+`key.zuxi.me` server block:
+
+```nginx
+location /api/remote/ws {
+    proxy_pass http://key:8790;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_read_timeout 120s;
+}
+```
+
 ## Rules
 
 - Never log the secret, passwords, tokens, device codes, handoff codes, setup links,
   challenges or request bodies. Log events only (`auth.ok`, `auth.fail`, `auth.legacy`,
-  `auth.passkey_clone`, `device.revoked`).
+  `auth.passkey_clone`, `device.revoked`, `remote.join`, `remote.join_fail`, `remote.leave`, with device ids only).
 - Tokens and codes are stored as SHA-256, never in plain text.
 - Every response is `Cache-Control: no-store`; every error is `{"error": "…"}`.
 - Use `import type` for types and `.ts` in import paths: Node strips types without a compiler.

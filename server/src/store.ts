@@ -7,6 +7,9 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { newDeviceToken, newId, newUserCode, randomToken, sha256 } from "./crypto.ts";
 
+/** The account's remote key (docs/remote-control.md → Remote key). Served to its devices, so kept as is. */
+export type RemoteKey = { key: string; key_id: string };
+
 export const DAY = 24 * 60 * 60 * 1000;
 /** Device tokens expire after 90 days without use; each use renews them. */
 export const TOKEN_IDLE = 90 * DAY;
@@ -146,6 +149,12 @@ CREATE TABLE IF NOT EXISTS device_codes (
   expires_at INTEGER NOT NULL,
   last_poll_at INTEGER
 );
+CREATE TABLE IF NOT EXISTS remote_keys (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  key TEXT NOT NULL,
+  key_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS challenges (
   id_hash TEXT PRIMARY KEY,
   purpose TEXT NOT NULL,
@@ -183,8 +192,12 @@ export function openStore(path: string, now: () => number = Date.now) {
     }
   };
 
+  /** Called after a device is revoked in this process, so the relay can close its socket. */
+  const revokeListeners: ((deviceId: string, userId: string) => void)[] = [];
+
   const store = {
     db,
+    onRevoke: (fn: (deviceId: string, userId: string) => void) => void revokeListeners.push(fn),
     close: () => db.close(),
     tx,
 
@@ -284,9 +297,26 @@ export function openStore(path: string, now: () => number = Date.now) {
     },
     /** All devices including revoked ones, for the admin CLI. */
     allDevices: (userId: string) => all<Device>("SELECT * FROM devices WHERE user_id = ? ORDER BY created_at", userId),
+    /** Signs a device out and rotates its account's remote key, so it can't pass the LAN handshake. */
     revokeDevice(id: string): boolean {
-      return Number(run("UPDATE devices SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL", now(), id).changes) > 0;
+      const changed = Number(run("UPDATE devices SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL", now(), id).changes) > 0;
+      if (!changed) return false;
+      const userId = store.deviceById(id)!.user_id;
+      store.rotateRemoteKey(userId);
+      for (const fn of revokeListeners) fn(id, userId);
+      return true;
     },
+
+    // remote key: created on first use; rotating drops it, so the next fetch makes a new key and key_id.
+    // removeUser drops it too (ON DELETE CASCADE).
+    remoteKey(userId: string): RemoteKey {
+      run(
+        "INSERT OR IGNORE INTO remote_keys (user_id, key, key_id, created_at) VALUES (?, ?, ?, ?)",
+        userId, randomToken(32), "rk_" + randomToken(6), now(),
+      );
+      return one<RemoteKey>("SELECT key, key_id FROM remote_keys WHERE user_id = ?", userId)!;
+    },
+    rotateRemoteKey: (userId: string) => void run("DELETE FROM remote_keys WHERE user_id = ?", userId),
 
     // passkeys
     passkeysOf: (userId: string) => all<Passkey>("SELECT * FROM passkeys WHERE user_id = ? ORDER BY created_at", userId),

@@ -17,10 +17,12 @@
     "@simplewebauthn/browser": "^14.0.0",
     "@simplewebauthn/server": "^14.1.0",
     "bcryptjs": "^3.0.3",
-    "hono": "^4.13.23"
+    "hono": "^4.13.23",
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "@types/node": "^24.19.4",
+    "@types/ws": "^8.18.2",
     "typescript": "^7.0.2"
   }
 }

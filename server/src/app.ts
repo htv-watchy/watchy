@@ -12,6 +12,7 @@ import { registerApi } from "./routes/api.ts";
 import { registerNative } from "./routes/native.ts";
 import { registerPages } from "./routes/pages.ts";
 import { registerPasskeys } from "./routes/passkeys.ts";
+import { createRelay, registerRemote, type RelayTiming } from "./remote.ts";
 import type { Store } from "./store.ts";
 
 export type AppOptions = {
@@ -22,12 +23,14 @@ export type AppOptions = {
   now?: () => number;
   /** The TCP peer address. Defaults to the Node socket's remote address. */
   peer?: (c: C) => string | undefined;
+  /** Relay ping and timeout intervals (tests use short ones). */
+  relayTiming?: RelayTiming;
 };
 
 /** Routes that use a bearer token or no credentials: open to every origin (Tizen and other web clients). */
 export const OPEN_CORS_PATHS = [
   "/auth/key", "/auth/health", "/api/health", "/api/password", "/api/token",
-  "/api/device/start", "/api/device/poll", "/api/refresh", "/api/signout",
+  "/api/device/start", "/api/device/poll", "/api/refresh", "/api/signout", "/api/remote/key",
 ];
 
 const socketPeer = (c: C) => {
@@ -81,6 +84,7 @@ export function createApp(opts: AppOptions) {
   registerPasskeys(app, ctx);
   registerNative(app, ctx);
   registerPages(app, ctx);
+  registerRemote(app, ctx);
 
   app.notFound((c) => err(c, 404, "Not found."));
   app.onError((e, c) => {
@@ -88,6 +92,6 @@ export function createApp(opts: AppOptions) {
     return err(c, 500, "Something went wrong. Try again.");
   });
 
-  return Object.assign(app, { ctx });
+  return Object.assign(app, { ctx, relay: createRelay(ctx, opts.relayTiming) });
 }
 
