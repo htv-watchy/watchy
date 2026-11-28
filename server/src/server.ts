@@ -1,0 +1,48 @@
+// Entry point: `node src/server.ts` (Node 24 runs the TypeScript directly).
+
+import { serve } from "@hono/node-server";
+import { createApp } from "./app.ts";
+import { loadConfig } from "./config.ts";
+import { importUsers } from "./htvusers.ts";
+import { createLogger } from "./log.ts";
+import { openStore } from "./store.ts";
+
+const config = loadConfig();
+const log = createLogger(config.htvSecret);
+
+if (!config.htvSecret) {
+  log("server.config", { error: "HTV_SECRET is not set" }, "error");
+  process.exit(1);
+}
+
+const store = openStore(config.keyDb);
+
+// HTV_USERS is imported once, on the first start that sees it. Later edits to it are ignored,
+// so removing a user with the CLI sticks. `import-htv-users` imports it again on purpose.
+if (config.htvUsers.trim() && !store.getMeta("htv_users_imported")) {
+  const results = importUsers(store, config.htvUsers);
+  store.setMeta("htv_users_imported", new Date().toISOString());
+  for (const r of results) {
+    // Setup links are credentials, so they're never logged: make one with `admin.ts setup-link <user>`.
+    log("user.imported", { user: r.username, status: r.status });
+  }
+}
+
+const app = createApp({ config, store, log });
+store.sweep();
+const sweeper = setInterval(() => store.sweep(), 10 * 60 * 1000);
+sweeper.unref();
+
+const server = serve({ fetch: app.fetch, port: config.port, hostname: "0.0.0.0" }, (info) => {
+  log("server.start", { port: info.port, origin: config.publicOrigin, rp_id: config.rpId });
+});
+
+const stop = () => {
+  server.close(() => {
+    store.close();
+    process.exit(0);
+  });
+  setTimeout(() => process.exit(0), 5000).unref();
+};
+process.on("SIGTERM", stop);
+process.on("SIGINT", stop);

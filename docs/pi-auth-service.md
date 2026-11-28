@@ -116,10 +116,11 @@ admin UI.
 | `add <user> [--password]` | Adds a user. Without `--password` it prints a one-time setup link `https://key.zuxi.me/setup?t=…`, valid 24 hours, where the person adds a passkey, a password or both |
 | `remove <user>` | Removes the user and revokes all their devices and passkeys |
 | `passwd <user>` | Sets or changes a password |
+| `setup-link <user>` | Prints a new one-time setup link (24 hours) for an existing user, for example an imported user without a bcrypt hash |
 | `list` | Lists users |
 | `devices <user>` | Lists a user's devices |
 | `revoke <device-id>` | Signs out one device |
-| `import-htv-users` | Imports users from `HTV_USERS` and the v1 user list |
+| `import-htv-users [--file <path>]` | Imports users from `HTV_USERS` and, with `--file`, the v1 user list (`user:hash` pairs, one per line or comma-separated). Existing users are left alone |
 
 ## Conventions
 
