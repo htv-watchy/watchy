@@ -41,6 +41,9 @@ Made by Marcus on 2026-11-28:
    `hono`, `@hono/node-server`, `@simplewebauthn/server` and `bcryptjs`. The backend serves
    the sign-in pages itself as plain HTML and one script, styled from
    `tokens/watchy.tokens.json`.
+8. Native passkeys in the phone app (Face ID, Touch ID, fingerprint), chosen by Marcus on
+   2026-11-28: the iOS and Android app call the OS passkey API directly for the same
+   `key.zuxi.me` passkeys. The browser handoff stays for desktop and as the phone fallback.
 
 ---
 
@@ -373,9 +376,96 @@ The app keeps its own username and password form as the fallback (password sign-
 `device`), so the Split layout works inside the app: the passkey button is the handoff and
 the form is the password.
 
-Later, not in v2: native OS passkeys inside the app. They need the `webcredentials` entry in
-the app link files below, `/.well-known/assetlinks.json`, and signed builds. The fixed RP ID
-keeps that possible.
+On iOS and Android the passkey button uses native passkeys instead (next section). The
+handoff stays as their fallback, for example when the OS has no passkey for key.zuxi.me yet or
+the person cancels the system sheet.
+
+## Native passkeys in the phone app (Face ID, fingerprint)
+
+The iOS and Android app sign in with a passkey through the OS (ASAuthorization on iOS,
+Credential Manager on Android), with no browser. The person sees the system passkey sheet and
+confirms with Face ID, Touch ID or a fingerprint. These are the same discoverable passkeys as
+on the key.zuxi.me pages (RP ID `key.zuxi.me`), so a passkey made in the browser works in the
+app and the other way round, as long as the OS syncs it (iCloud Keychain, Google Password
+Manager).
+
+The OS only lets the app use `key.zuxi.me` passkeys when the app is tied to the domain:
+- **iOS:** the Associated Domains entitlement `webcredentials:key.zuxi.me`, and the app ID in
+  `webcredentials.apps` of `/.well-known/apple-app-site-association` (env `APPLE_APP_IDS`).
+- **Android:** the package and release signing certificate in `/.well-known/assetlinks.json`
+  with `delegate_permission/common.get_login_creds` (env `ANDROID_PACKAGE`,
+  `ANDROID_CERT_SHA256`).
+
+No cookie is involved. The challenge travels as an opaque `challenge_id` (5 minutes, single
+use). These routes need no CORS headers: only native apps call them.
+
+**Sign in:**
+
+```http
+POST https://key.zuxi.me/api/passkey/native/options
+Content-Type: application/json
+
+{}
+```
+
+- **200** `{"challenge_id": "<opaque>", ...PublicKeyCredentialRequestOptionsJSON}`, with
+  `rpId: "key.zuxi.me"`, `allowCredentials: []` and `userVerification: "required"`, so the OS
+  always asks for Face ID, Touch ID, a fingerprint or the device passcode.
+- **429** rate limited (shares the 60 challenges per IP per 15 minutes of `passkey/options`).
+
+The app passes these options to the OS (on Android, as the `requestJson` of a
+`GetPublicKeyCredentialOption`), then sends the result:
+
+```http
+POST https://key.zuxi.me/api/passkey/native/verify
+Content-Type: application/json
+
+{"challenge_id": "…", "credential": <AuthenticationResponseJSON>,
+ "device": {"kind": "app", "name": "Marcus's iPhone", "platform": "ios", "version": "2.0.0"}}
+```
+
+- **200** the app success body.
+- **400** malformed body, or `device` missing or not `kind: "app"`.
+- **401** `{"error": "That passkey isn't registered."}`, or `{"error": "That took too long. Try again."}`
+  for a used or expired `challenge_id`.
+- **429** rate limited (counts toward the passkey verify limit).
+
+The server checks what it checks for the web sign-in (challenge, RP ID hash, the clone
+counter), and also that user verification happened. The allowed `clientDataJSON` origins are:
+- `https://key.zuxi.me`: iOS sets the associated domain's origin;
+- `android:apk-key-hash:<base64url SHA-256 of the signing cert>` for each fingerprint in
+  `ANDROID_CERT_SHA256`: what Android's Credential Manager sets for a native app.
+
+**Add a passkey from the app** (for example "Use Face ID next time?" after a password sign-in),
+with the device token:
+
+```http
+POST https://key.zuxi.me/api/passkey/native/register/options
+Authorization: Bearer wdt_…
+Content-Type: application/json
+
+{}
+```
+
+- **200** `{"challenge_id": "…", ...PublicKeyCredentialCreationOptionsJSON}`, the same options as
+  `passkey/register/options` except `authenticatorSelection.userVerification: "required"`.
+- **401** a bad, expired or revoked token.
+
+```http
+POST https://key.zuxi.me/api/passkey/native/register/verify
+Authorization: Bearer wdt_…
+Content-Type: application/json
+
+{"challenge_id": "…", "credential": <RegistrationResponseJSON>, "name": "Face ID on iPhone"}
+```
+
+- **200** `{"id": "…", "name": "…"}`. Without `name` it is "Passkey on <device name>".
+- **400** `{"error": "That took too long. Try again."}` (a used or expired challenge, or one
+  made for another user), `{"error": "That passkey couldn't be added. Try again."}` or
+  `{"error": "That passkey is already added."}`.
+- **401** a bad, expired or revoked token.
+
+Renaming and removing passkeys stays on `key.zuxi.me/account` (the app's "Manage account" link).
 
 ## Website sign-in (watchy.zuxi.me as a client)
 
@@ -544,8 +634,8 @@ The key backend serves both files without sign-in, with `Content-Type: applicati
 ```
 
 - Only `/link` is claimed, so `/authorize` and every other page keep opening in the browser.
-  `webcredentials` and `get_login_creds` are there so native passkeys in the app stay
-  possible later.
+  `webcredentials` and `get_login_creds` let the phone app use the `key.zuxi.me` passkeys
+  natively (Native passkeys in the phone app).
 - The values come from the backend's env: `APPLE_APP_IDS`, `ANDROID_PACKAGE`,
   `ANDROID_CERT_SHA256` (comma-separated lists). When they're empty, the file isn't served.
 - **iOS app:** the Associated Domains entitlement with `applinks:key.zuxi.me` (and
@@ -617,20 +707,22 @@ Authorization: Bearer wdt_…
    `/account`, and the `/.well-known/` files.
 3. **watchy-web** becomes a client (handoff, token cookie, refresh, sign out) and removes
    `HTV_USERS`, `HTV_SECRET` and `/api/login`.
-4. **Apps:** watchy-app, then watchy-tv (Android, then Tizen) move to v2 with the in-place
+4. **Key backend:** native passkey routes for the phone app (`/api/passkey/native/*`).
+5. **Apps:** watchy-app, then watchy-tv (Android, then Tizen) move to v2 with the in-place
    upgrade.
-5. When `auth.legacy` log lines stop, remove `/auth/key` and the `tv.zuxi.me/auth` forward.
+6. When `auth.legacy` log lines stop, remove `/auth/key` and the `tv.zuxi.me/auth` forward.
 
 ## Security rules
 
 - Passwords use bcrypt (cost 10 or more), compared in constant time. Unknown users are checked
   against a dummy hash, so timing doesn't reveal which usernames exist.
-- Rate limit: 8 failures per IP per 15 minutes on password sign-in, passkey verify, `token`,
+- Rate limit: 8 failures per IP per 15 minutes on password sign-in, passkey verify (web and
+  native), `token`,
   `device/lookup` and `device/approve`. Trust `X-Forwarded-For` only when the server's own
   reverse proxy sets it.
 - Never log the secret, passwords, tokens, device codes, handoff codes, challenges or request
-  bodies. Log events: `auth.ok` `{user, method: password | passkey | handoff | device_code,
-  kind}`, `auth.fail` `{reason}`, `auth.legacy`, `auth.passkey_clone`, `device.revoked`.
+  bodies. Log events: `auth.ok` `{user, method: password | passkey | native_passkey | handoff |
+  device_code, kind}`, `auth.fail` `{reason}`, `auth.legacy`, `auth.passkey_clone`, `device.revoked`.
 - Challenges, handoff codes and device codes are single use and expire. PKCE accepts `S256`
   only. `redirect_uri` must match the allowlist exactly. The app checks `state`.
 - Removing a user revokes all their devices and passkeys.
@@ -680,7 +772,12 @@ For the sign-in designs in the Watchy Web, Watchy App and Watchy TV Figma files.
   (macOS, Windows, iOS, Android) and loopback on Linux; the Split sign-in screen; the password
   fallback with `device`; refresh on launch; sign out revokes; the in-place upgrade from a
   saved password; use `feeds`; stop working out `base` from `AUTH_URL`; a "Manage account"
-  link.
+  link. Native passkeys on iOS and Android (Native passkeys in the phone app): the passkey
+  button calls `/api/passkey/native/options`, the OS passkey sheet (ASAuthorization on iOS,
+  Credential Manager on Android) and `/api/passkey/native/verify`, falling back to the browser
+  handoff; offer "Use Face ID / fingerprint next time?" after a password sign-in through
+  `/api/passkey/native/register/*`; ship the bundle ID and team ID (for `APPLE_APP_IDS`) and the
+  release signing certificate SHA-256 (for `ANDROID_CERT_SHA256`) to the stream host's `.env`.
 - FOLLOW-UP watchy-tv (android): the QR and short code screen, polling, the password fallback,
   the token in EncryptedSharedPreferences / Keystore, refresh, sign out, the in-place upgrade,
   origin key.zuxi.me, use `feeds`.

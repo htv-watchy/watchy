@@ -43,3 +43,14 @@ Linear: POO-24. No builder agents exist in this repo, so the PM writes the serve
 | --- | --- | --- | --- |
 | B3.1 | PM (direct) | Step 1: store, admin CLI, `HTV_USERS` import, `/auth/key` shim, password, refresh, signout, token, device and devices routes, Dockerfile, `compose.yaml`, `key.yml`; CLAUDE.md and AGENTS.md | done |
 | B3.2 | PM (direct) | Step 2: passkeys, the Split pages `/login`, `/link`, `/authorize`, `/setup`, `/account`, the `/.well-known/` files | done |
+
+## B4 Native passkeys in the phone app
+Status: done · Depends: B3
+Linear: POO-37.
+Decision from the user on 2026-11-28: the phone app signs in with Face ID and fingerprint through the OS passkey API, not only the browser handoff.
+Accept: `/api/passkey/native/options`, `/verify`, `/register/options`, `/register/verify` per the contract's "Native passkeys in the phone app"; the Android `apk-key-hash` origin is accepted only for certificates in `ANDROID_CERT_SHA256`; user verification is required; web passkeys, password, handoff, TV codes and `/auth/key` unchanged; `cd server && node --test` and `npx tsc --noEmit -p .` pass; FOLLOW-UP for watchy-app updated.
+
+| Subtask | Agent | What | Status |
+| --- | --- | --- | --- |
+| B4.1 | PM (direct) | `src/routes/native.ts`, shared assertion and registration helpers in `passkeys.ts`, `test/native.test.ts` | done |
+| B4.2 | PM (direct) | Contract section, decision 8, migration step, log method, FOLLOW-UP watchy-app; README layout line | done |
