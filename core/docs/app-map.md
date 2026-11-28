@@ -42,14 +42,14 @@ Flutter app for macOS, Windows and Linux today; iOS and Android next. The projec
 - Auth: `Api.authUrl` = `String.fromEnvironment('AUTH_URL', default 'https://tv.zuxi.me/auth/key')`; POST `{username,password}` → `{secret, base?, error?}`; 401 → `AuthException`.
 - SharedPreferences keys: username, password (plaintext), secret, base, streamFormat, appearance. `signedIn` = secret, base and password present. `refresh()` re-logs in on launch and on a bad key; `channels()` retries once after refresh.
 - Fetch: GET `{base}/{secret}/playlist.m3u` and `guide.xml`, UTF-8, 20 s timeout. Guide is optional (failure keeps the previous guide). Names split on " · " into game and provider; "AWY @ HOM" gives teams.
-- Updater: `UPDATE_REPO` (default htv-watchy/watchy-app) releases/latest vs `APP_VERSION` (default 0.0.0 = never update). Assets: `-setup.exe` (Windows), `.dmg` (macOS: bash script with hdiutil+ditto swaps the .app), `-x86_64.AppImage` (Linux, only if `$APPIMAGE` is set). These asset names are a release contract.
+- Updater: `UPDATE_REPO` (default htv-watchy/watchy-app) releases/latest vs `APP_VERSION` (default 0.0.0 = never update). Assets (`updateAssetMatcher`): `-setup.exe` (Windows), `.dmg` (macOS: bash script with hdiutil+ditto swaps the .app), `-x86_64.AppImage` (Linux, only if `$APPIMAGE` is set), and for package installs (`$WATCHY_PACKAGE` set by the `/usr/bin/watchy` wrapper) `-linux-amd64.deb` / `-linux-x86_64.rpm` / `-linux-x86_64.pkg.tar.zst`, installed by `packageInstallCommand` (pkexec + apt-get, dnf or pacman), then `/usr/bin/watchy` relaunches. These asset names are a release contract.
 
 ## Platforms and packaging
 - `macos/`: stock runner, PRODUCT_NAME Watchy, bundle id `me.watchy.mac`, deployment target 12.0, app-sandbox=false, network.client (Debug also server + jit).
 - `ios/`, `android/`: see Mobile readiness.
 - `windows/`: BINARY_NAME Watchy, 1280×720 "Watchy". `linux/`: binary `watchy`, APPLICATION_ID `me.watchy.watchy`, GTK header bar, 1280×720, needs libmpv-dev.
 - `build_dmg.sh <ver>`: build, sign inside-out (hardened runtime), notarize; env MACOS_CERT_P12_BASE64, MACOS_CERT_PASSWORD, APPLE_ID, APPLE_APP_PASSWORD, APPLE_TEAM_ID; without them ad-hoc signs → `dist/Watchy-<v>-macos.dmg`.
-- `packaging/installer.iss`: Inno Setup, per-user, CloseApplications=force, relaunch after silent install. `packaging/build_appimage.sh`: linuxdeploy + appimagetool → AppImage + tar.gz; `watchy.desktop`.
+- `packaging/installer.iss`: Inno Setup, per-user, CloseApplications=force, relaunch after silent install. `packaging/build_appimage.sh`: linuxdeploy + appimagetool → AppImage + tar.gz; `watchy.desktop`. `packaging/build_linux_packages.sh` + `nfpm.yaml` (nfpm v2.49.0): .deb, .rpm and pacman .pkg.tar.zst from the AppImage's `build/AppDir` (app in `/opt/watchy`, bundled libs in `/opt/watchy/deps`, wrapper `/usr/bin/watchy` sets LD_LIBRARY_PATH and WATCHY_PACKAGE); CI job `linux-packages` installs each on Ubuntu 22.04/24.04, Fedora and Arch and fails on any `ldd` "not found". The macOS DMG is universal; CI fails if arm64 is missing.
 - CI `.github/workflows/app.yml`: PRs build all three at 0.0.0; dispatch publishes v<ver>. Windows CI replaces the symlink with a copy of `public/` and runs no tests.
 
 ## Mobile readiness

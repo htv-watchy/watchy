@@ -5,7 +5,9 @@ import 'dart:convert';
 import 'ui.dart';
 
 /// Self-update from GitHub Releases: Windows runs the new installer silently,
-/// macOS swaps in the app from the new DMG, Linux replaces the AppImage.
+/// macOS swaps in the app from the new DMG, Linux replaces the AppImage, and the
+/// .deb/.rpm/pacman packages (their /usr/bin/watchy wrapper sets WATCHY_PACKAGE)
+/// reinstall through the system package tool behind pkexec.
 /// Desktop only: iOS and Android (and any other OS) never check or install.
 const appVersion = String.fromEnvironment('APP_VERSION', defaultValue: '0.0.0');
 const _repo = String.fromEnvironment('UPDATE_REPO', defaultValue: 'htv-watchy/watchy-app');
@@ -25,18 +27,38 @@ bool isNewer(String latest, String current) {
   return false;
 }
 
-/// Whether [os] (default: this device) can self-update at all. Linux also needs `$APPIMAGE` (see `_wanted`).
+/// Whether [os] (default: this device) can self-update at all. Linux also needs `$APPIMAGE` or `$WATCHY_PACKAGE` (see [updateAssetMatcher]).
 bool updaterSupported([String? os]) => const {'macos', 'windows', 'linux'}.contains(os ?? Platform.operatingSystem);
+
+/// Release-asset suffix per Linux package format (a release contract with app.yml).
+const _packageAssets = {'deb': '-linux-amd64.deb', 'rpm': '-linux-x86_64.rpm', 'pacman': '-linux-x86_64.pkg.tar.zst'};
+
+/// The release-asset test for an install on [os], or null when that install can't self-update.
+/// [appImage] is $APPIMAGE, [package] is $WATCHY_PACKAGE (deb, rpm or pacman). On Linux a known
+/// package wins over appImage; an unknown package value falls back to the AppImage rule.
+bool Function(String name)? updateAssetMatcher(String os, {String? appImage, String? package}) {
+  if (!updaterSupported(os)) return null;
+  if (os == 'windows') return (n) => n.endsWith('-setup.exe');
+  if (os == 'macos') return (n) => n.endsWith('.dmg');
+  final suffix = _packageAssets[package];
+  if (suffix != null) return (n) => n.endsWith(suffix);
+  if (appImage != null) return (n) => n.endsWith('-x86_64.AppImage');
+  return null; // tar.gz and dev builds
+}
+
+/// The privileged command that installs the downloaded package file at [path], or null for an unknown [package].
+List<String>? packageInstallCommand(String? package, String path) => switch (package) {
+      'deb' => ['pkexec', '/usr/bin/apt-get', 'install', '-y', '--allow-downgrades', path],
+      'rpm' => ['pkexec', '/usr/bin/dnf', 'install', '-y', path],
+      'pacman' => ['pkexec', '/usr/bin/pacman', '-U', '--noconfirm', path],
+      _ => null,
+    };
 
 class Updater {
   /// Which release asset this install can update itself from, or null.
-  static bool Function(String name)? get _wanted {
-    if (!updaterSupported()) return null;
-    if (Platform.isWindows) return (n) => n.endsWith('-setup.exe');
-    if (Platform.isMacOS) return (n) => n.endsWith('.dmg');
-    if (Platform.isLinux && Platform.environment['APPIMAGE'] != null) return (n) => n.endsWith('-x86_64.AppImage');
-    return null;
-  }
+  static bool Function(String name)? get _wanted => updaterSupported()
+      ? updateAssetMatcher(Platform.operatingSystem, appImage: Platform.environment['APPIMAGE'], package: Platform.environment['WATCHY_PACKAGE'])
+      : null;
 
   static Future<Update?> check() async {
     final wanted = _wanted;
@@ -112,6 +134,14 @@ open "$app"
     exit(0);
   }
   if (Platform.isLinux) {
+    final cmd = packageInstallCommand(Platform.environment['WATCHY_PACKAGE'], f.path);
+    if (cmd != null) {
+      // .deb/.rpm/pacman install: pkexec asks for the admin password, then the new files land in /opt/watchy.
+      final r = await Process.run(cmd.first, cmd.sublist(1));
+      if (r.exitCode != 0) throw 'Install was cancelled or failed (exit ${r.exitCode})';
+      await Process.start('/usr/bin/watchy', const [], mode: ProcessStartMode.detached);
+      exit(0);
+    }
     final current = Platform.environment['APPIMAGE']!;
     await Process.run('chmod', ['+x', f.path]);
     final tmp = '$current.new';
