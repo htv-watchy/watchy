@@ -11,10 +11,21 @@
 
 ## Docs
 - `APPS.md`: end-user guide; plain words, every step says what to press.
-- `docs/pi-auth-service.md`: the shared sign-in contract (v2, on `watchy.zuxi.me`); a change here is a breaking change for every app, so it needs the user and follow-ups in all app repos.
+- `docs/pi-auth-service.md`: the shared sign-in contract (v2, on `key.zuxi.me`); a change here is a breaking change for every app, so it needs the user and follow-ups in all app repos.
+
+## Server (`server/`, the key backend at key.zuxi.me)
+- Stack: TypeScript run directly by Node 24 (type stripping, no build step), Hono on `@hono/node-server`, SQLite via `node:sqlite`, `bcryptjs`. No other runtime dependencies.
+- Code: `src/server.ts` (entry), `src/app.ts` (middleware + routes), `src/routes/api.ts`, `src/http.ts` (auth, cookie, errors), `src/store.ts` (schema + queries), `src/admin.ts` (CLI). Full table: `server/README.md`.
+- TypeScript rules: only erasable syntax (no enums, no parameter properties, no namespaces), `import type` for types, `.ts` extensions in imports.
+- Data: one SQLite file `KEY_DB` (default `/data/key.db`) on a volume. Tokens and codes are stored as SHA-256 only.
+- Image: `ghcr.io/htv-watchy/watchy-key` (amd64, arm64) from `.github/workflows/key.yml` on pushes to `main` touching `server/`. Compose sample: `server/compose.yaml`.
+- Logs: JSON lines of events only. Never the secret, passwords, tokens, device or handoff codes, setup links, challenges or request bodies.
 
 ## Commands
 - Validate tokens: `python3 -c "import json; json.load(open('tokens/watchy.tokens.json'))"`
+- Server check: `cd server && npm ci && node --test`; types: `cd server && npx tsc --noEmit -p .`
+- Run the server locally: `cd server && HTV_SECRET=dev KEY_DB=/tmp/key.db PUBLIC_ORIGIN=http://localhost:8790 node src/server.ts`
+- Admin CLI: `docker exec -it key node src/admin.ts <command>` (locally: `KEY_DB=/tmp/key.db node src/admin.ts …`)
 
 ## Hard rules
 - Never edit the app repos from here; list `FOLLOW-UP <repo>` items for the user.
@@ -24,7 +35,7 @@
 - Commits: pm   (the main agent commits, pushes, opens the PR and merges it itself once checks pass; subagents never commit)
 - Format: Conventional Commits `<type>(<scope>): <summary>`; subagent trailer `Co-Authored-By: Claude <agent-name> <noreply@anthropic.com>`
 - Branches: `<type>/<task-id>-<slug>`, created by the main agent only
-- Scopes: `tokens`, `design`, `docs`, `apps-guide`, `auth`
+- Scopes: `tokens`, `design`, `docs`, `apps-guide`, `auth`, `server`
 
 ## Behavior rules format
 | ID | Rule | Edge cases | Status |

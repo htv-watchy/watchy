@@ -1,0 +1,42 @@
+// Settings come from the environment, so one compose `.env` configures the stream host and
+// this service together. See docs/pi-auth-service.md → Backend service.
+
+export type Config = {
+  htvSecret: string;
+  htvBaseUrl: string;
+  publicOrigin: string;
+  rpId: string;
+  keyDb: string;
+  port: number;
+  trustProxy: string[];
+  allowedReturnOrigins: string[];
+  appleAppIds: string[];
+  androidPackage: string;
+  androidCertSha256: string[];
+  htvUsers: string;
+};
+
+const list = (v: string | undefined) =>
+  (v ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+
+const origin = (v: string | undefined, fallback: string) => {
+  const raw = (v ?? "").trim() || fallback;
+  return new URL(raw).origin;
+};
+
+export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
+  return {
+    htvSecret: (env.HTV_SECRET ?? "").trim(),
+    htvBaseUrl: ((env.HTV_BASE_URL ?? "").trim() || "https://tv.zuxi.me").replace(/\/+$/, ""),
+    publicOrigin: origin(env.PUBLIC_ORIGIN, "https://key.zuxi.me"),
+    rpId: (env.RP_ID ?? "").trim() || "key.zuxi.me",
+    keyDb: (env.KEY_DB ?? "").trim() || "/data/key.db",
+    port: Number(env.PORT) || 8790,
+    trustProxy: list(env.TRUST_PROXY),
+    allowedReturnOrigins: list(env.ALLOWED_RETURN_ORIGINS ?? "https://watchy.zuxi.me").map((o) => new URL(o).origin),
+    appleAppIds: list(env.APPLE_APP_IDS),
+    androidPackage: (env.ANDROID_PACKAGE ?? "").trim(),
+    androidCertSha256: list(env.ANDROID_CERT_SHA256),
+    htvUsers: env.HTV_USERS ?? "",
+  };
+}

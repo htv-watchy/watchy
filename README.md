@@ -5,7 +5,7 @@ information all the Watchy apps share. The apps themselves are in their own repo
 
 | Repo | What it holds |
 |---|---|
-| [watchy](https://github.com/htv-watchy/watchy) (this one) | User guide, backend contract |
+| [watchy](https://github.com/htv-watchy/watchy) (this one) | User guide, sign-in contract, the key backend (`server/`) |
 | [watchy-web](https://github.com/htv-watchy/watchy-web) | Next.js web app and self-hosted Docker image |
 | [watchy-tv](https://github.com/htv-watchy/watchy-tv) | Android TV (`android/`) and Samsung Tizen (`tizen/`) apps |
 | [watchy-app](https://github.com/htv-watchy/watchy-app) | Flutter desktop app (`mac/`: macOS, Windows, Linux), with mobile to come |
@@ -17,6 +17,8 @@ information all the Watchy apps share. The apps themselves are in their own repo
   key backend live on `https://key.zuxi.me`, and every client, the website included, signs in
   through it: passkeys first, username and
   password as the fallback, device tokens, TV sign-in by QR code, and the v1 `/auth/key` shim.
+- [server/](server/README.md): the key backend that serves `https://key.zuxi.me`, built as the
+  image `ghcr.io/htv-watchy/watchy-key`.
 
 ## Shared artwork
 Team logos, provider logos and matchup art live in `public/` in watchy-web, watchy-tv and

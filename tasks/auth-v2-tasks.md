@@ -34,5 +34,12 @@ Accept: `docs/pi-auth-service.md` names key.zuxi.me for every auth route, page, 
 | B2.2 | PM | Check acceptance, commit, PR, merge after confirmation; revise POO-20 to POO-23, add the backend issue | done |
 
 ## B3 Build the key backend in `server/`
-Status: backlog · Depends: B2
+Status: in progress · Depends: B2
 Accept: per the contract's Migration order steps 1 and 2; `cd server && node --test` passes; image builds for amd64 and arm64; this repo's CLAUDE.md and AGENTS.md describe the code and its checks.
+
+Linear: POO-24. No builder agents exist in this repo, so the PM writes the server code directly.
+
+| Subtask | Agent | What | Status |
+| --- | --- | --- | --- |
+| B3.1 | PM (direct) | Step 1: store, admin CLI, `HTV_USERS` import, `/auth/key` shim, password, refresh, signout, token, device and devices routes, Dockerfile, `compose.yaml`, `key.yml`; CLAUDE.md and AGENTS.md | done |
+| B3.2 | PM (direct) | Step 2: passkeys, the Split pages `/login`, `/link`, `/authorize`, `/setup`, `/account`, the `/.well-known/` files | todo |

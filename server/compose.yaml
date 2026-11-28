@@ -1,0 +1,46 @@
+# Sample: merge the `key` service into the stream host's compose stack, next to the stream
+# server and the reverse proxy. It reads the same `.env` as the stream server, so
+# HTV_SECRET has one home. See docs/pi-auth-service.md → Backend service.
+#
+# Reverse proxy:
+#   key.zuxi.me        → http://key:8790   (all paths)
+#   tv.zuxi.me/auth/*  → http://key:8790/auth/*   (reverse proxy, not a redirect; until old builds are gone)
+#
+# Admin CLI:
+#   docker exec -it key node src/admin.ts list
+#   docker exec -it key node src/admin.ts add alice
+
+services:
+  key:
+    image: ghcr.io/htv-watchy/watchy-key:latest
+    container_name: key
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # Required, shared with the stream server: the path segment in every stream URL.
+      HTV_SECRET: ${HTV_SECRET:?set HTV_SECRET in .env}
+      # Where clients fetch playlists and streams.
+      HTV_BASE_URL: ${HTV_BASE_URL:-https://tv.zuxi.me}
+      # This service's own public origin and WebAuthn RP ID. Don't change RP_ID once
+      # passkeys exist: every passkey stops working.
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-https://key.zuxi.me}
+      RP_ID: ${RP_ID:-key.zuxi.me}
+      # CIDR of the reverse proxy on the Docker network. Only then is X-Forwarded-For used
+      # for rate limits. Find it with: docker network inspect <network>
+      TRUST_PROXY: ${TRUST_PROXY:-}
+      # Web clients allowed in the sign-in handoff (comma-separated origins).
+      ALLOWED_RETURN_ORIGINS: ${ALLOWED_RETURN_ORIGINS:-https://watchy.zuxi.me}
+      # App link files for the mobile app (comma-separated; empty = file not served).
+      APPLE_APP_IDS: ${APPLE_APP_IDS:-}
+      ANDROID_PACKAGE: ${ANDROID_PACKAGE:-}
+      ANDROID_CERT_SHA256: ${ANDROID_CERT_SHA256:-}
+      # HTV_USERS (optional) comes in through env_file: user:bcrypt-hash pairs, comma-separated,
+      # imported once on first start. In .env every $ in a hash must be written $$. Easier:
+      # copy the list into the volume and run
+      #   docker exec key node src/admin.ts import-htv-users --file /data/v1-users.txt
+    volumes:
+      - key-data:/data
+    # No published port: the reverse proxy reaches it at http://key:8790 on this network.
+
+volumes:
+  key-data:
