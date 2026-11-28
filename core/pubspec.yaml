@@ -20,6 +20,7 @@ dependencies:
   flutter_web_auth_2: ^6.1.0
   crypto: ^3.0.8
   url_launcher: ^6.3.3
+  app_links: ^7.2.2
 
 dev_dependencies:
   flutter_test:

@@ -4,7 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'auth.dart';
 import 'models.dart';
 
-export 'auth.dart' show ApiException, AuthException, AuthCancelled;
+export 'auth.dart' show ApiException, AuthException, AuthCancelled, PendingDevice;
 
 /// Holds the signed-in state: the device token (OS secure store), the stream base, secret and
 /// feed URLs (prefs). Never stores the password, except a v1 server's (no token) in the secure
@@ -65,6 +65,21 @@ class Api {
       _pass = password;
       await secrets.write(_legacy, password);
     }
+  }
+
+  /// TV sign-in approval needs this phone's device token; a v1 server has none.
+  static const approveInBrowser = 'Approve this TV in your browser.';
+
+  Future<PendingDevice> lookupDevice(String code) async {
+    final t = _tok;
+    if (t == null) throw ApiException(approveInBrowser);
+    return auth.deviceLookup(t, code);
+  }
+
+  Future<void> approveDevice(String code, bool approve) async {
+    final t = _tok;
+    if (t == null) throw ApiException(approveInBrowser);
+    return auth.deviceApprove(t, code, approve);
   }
 
   /// Saves the result of any sign-in (password, passkey, browser handoff).

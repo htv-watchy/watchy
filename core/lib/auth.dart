@@ -81,6 +81,40 @@ String deviceName() {
 
 Map<String, Object> deviceInfo() => {'kind': 'app', 'name': deviceName(), 'platform': devicePlatform(), 'version': appVersion};
 
+/// TV sign-in (pi-auth-service.md → TV sign-in): the 8-character code from a scanned
+/// `https://key.zuxi.me/link?code=WXYZ2345` link, or null when the link isn't one.
+/// Case, dashes and spaces are ignored, as when the code is typed. The server checks the
+/// alphabet; the app only checks the shape.
+String? normalizeUserCode(String raw) {
+  final c = raw.replaceAll(RegExp(r'[\s-]'), '').toUpperCase();
+  return RegExp(r'^[A-Z0-9]{8}$').hasMatch(c) ? c : null;
+}
+
+/// A `key.zuxi.me/link` URL, the path the phone apps claim.
+bool isLinkUrl(Uri uri) =>
+    uri.scheme == 'https' && uri.host == Uri.parse(authOrigin).host && (uri.path == '/link' || uri.path.startsWith('/link/'));
+
+String? linkCode(Uri uri) {
+  if (!isLinkUrl(uri)) return null;
+  final code = uri.queryParameters['code'];
+  return code == null ? null : normalizeUserCode(code);
+}
+
+/// `WXYZ2345` → `WXYZ-2345`.
+String formatUserCode(String c) => c.length == 8 ? '${c.substring(0, 4)}-${c.substring(4)}' : c;
+
+/// The `platform` of the device asking to sign in, as people know it.
+String platformLabel(String p) => const {
+      'androidtv': 'Android TV', 'tizen': 'Samsung TV', 'ios': 'iPhone', 'android': 'Android',
+      'macos': 'Mac', 'windows': 'Windows', 'linux': 'Linux', 'web': 'Web browser',
+    }[p] ?? p;
+
+/// What `device/lookup` returns about the TV waiting for approval.
+typedef PendingDevice = ({String name, String platform, int expiresIn});
+
+const codeInvalid = "That code isn't valid. Check the code on your TV.";
+const codeExpired = 'That code has expired. Your TV shows a new code; enter that one.';
+
 /// PKCE (RFC 7636): a 64-char verifier, its S256 challenge and a random state.
 typedef Pkce = ({String verifier, String challenge, String state});
 
@@ -168,6 +202,39 @@ class AuthClient {
     if (r.statusCode != 200) throw ApiException(err == 'invalid_grant' ? 'That sign-in link expired. Try again.' : err ?? 'Sign-in failed (${r.statusCode})');
     return j ?? const {};
   }
+
+  /// Device routes: 404 and 410 are answers about the code, not a missing v2 route.
+  Future<Map<String, dynamic>> _device(Future<http.Response> Function() send) async {
+    http.Response r;
+    try {
+      r = await send().timeout(const Duration(seconds: 20));
+    } catch (_) {
+      throw ApiException("Can't reach the Watchy server");
+    }
+    Map<String, dynamic>? j;
+    try { j = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>; } catch (_) {}
+    final err = j?['error'] is String ? j!['error'] as String : null;
+    return switch (r.statusCode) {
+      200 => j ?? const {},
+      401 => throw AuthException(err ?? 'Your session ended. Sign in again.'),
+      404 => throw ApiException(err ?? codeInvalid),
+      410 => throw ApiException(err ?? codeExpired),
+      429 => throw ApiException(err ?? 'Too many tries. Wait a few minutes and try again.'),
+      _ => throw ApiException(err ?? 'Something went wrong (${r.statusCode})'),
+    };
+  }
+
+  /// The TV that shows [code] (normalised, no dash).
+  Future<PendingDevice> deviceLookup(String token, String code) async {
+    final j = await _device(() => _http.get(Uri.parse('$authOrigin/api/device/lookup').replace(queryParameters: {'user_code': code}),
+        headers: {'Authorization': 'Bearer $token'}));
+    final name = j['name'] as String? ?? '';
+    return (name: name.isEmpty ? 'your TV' : name, platform: j['platform'] as String? ?? '', expiresIn: (j['expires_in'] as num?)?.toInt() ?? 0);
+  }
+
+  /// Approves (or denies) the TV sign-in for [code]. The TV gets its own device token.
+  Future<void> deviceApprove(String token, String code, bool approve) => _device(() => _http.post(Uri.parse('$authOrigin/api/device/approve'),
+      headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $token'}, body: jsonEncode({'user_code': code, 'approve': approve})));
 
   /// Password sign-in with a device: the app success body (with a token).
   /// On a server without v2 routes, falls back to the v1 call (no token).

@@ -1,8 +1,14 @@
 import 'dart:async';
+import 'dart:io' show Platform;
+import 'package:app_links/app_links.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'api.dart';
+import 'approve.dart';
+import 'auth.dart' show isLinkUrl, linkCode;
 import 'guide.dart';
 import 'home.dart';
 import 'models.dart';
@@ -25,7 +31,12 @@ Future<void> main() async {
 
 class WatchyApp extends StatefulWidget {
   final Api api;
-  const WatchyApp(this.api, {super.key});
+  /// Incoming `key.zuxi.me/link` links. Phones read them from the OS (app_links); desktop apps
+  /// don't claim the link. Tests pass their own stream.
+  final Stream<Uri>? links;
+  /// Opens a link the app can't use in the browser. Tests swap it.
+  final Future<void> Function(Uri)? openBrowser;
+  const WatchyApp(this.api, {super.key, this.links, this.openBrowser});
   @override
   State<WatchyApp> createState() => _WatchyAppState();
 }
@@ -33,12 +44,80 @@ class WatchyApp extends StatefulWidget {
 class _WatchyAppState extends State<WatchyApp> {
   late bool _ready = widget.api.signedIn;
   String? _setupError;
+  final _nav = GlobalKey<NavigatorState>();
+  StreamSubscription<Uri>? _linkSub;
+  String? _pendingCode; // a TV code that arrived before this phone was signed in
+  (Uri, DateTime)? _opened; // the last /link URL handed to the browser
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.links != null) {
+      _linkSub = widget.links!.listen(_onLink);
+    } else if (!kIsWeb && (Platform.isIOS || Platform.isAndroid)) {
+      // uriLinkStream also delivers the link that launched the app.
+      _linkSub = AppLinks().uriLinkStream.listen(_onLink, onError: (_) {});
+    }
+  }
+
+  @override
+  void dispose() {
+    _linkSub?.cancel();
+    super.dispose();
+  }
+
+  /// A scanned TV QR code: approve it now, or after signing in.
+  void _onLink(Uri uri) {
+    final code = linkCode(uri);
+    if (code == null) {
+      // A claimed /link URL without a usable code: the web page can take the code by hand.
+      // Skips the same URL coming straight back, so a browser that hands it to the app can't loop.
+      final now = DateTime.now();
+      if (isLinkUrl(uri) && !(uri == _opened?.$1 && now.difference(_opened!.$2) < const Duration(seconds: 10))) {
+        _opened = (uri, now);
+        // In-app browser view (Safari view, Custom Tab): an external browser would hand the verified
+        // /link URL straight back to this app.
+        final open = widget.openBrowser ?? (u) => launchUrl(u, mode: LaunchMode.inAppBrowserView);
+        open(uri).catchError((Object _) {});
+      }
+      return;
+    }
+    if (_ready) {
+      _approve(code);
+    } else {
+      _pendingCode = code;
+    }
+  }
+
+  /// After the next frame, so the navigator exists (cold launch) and SetupScreen has made way for the Shell.
+  void _approve(String code) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final nav = _nav.currentState;
+      if (nav == null || !mounted) return;
+      final r = await nav.push<String>(MaterialPageRoute(builder: (_) => ApproveScreen(api: widget.api, code: code)));
+      if (r == ApproveScreen.signOut && mounted) {
+        _signOut('Your session ended. Sign in again.');
+        _pendingCode = code; // approve after signing in again
+      }
+    });
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
+  void _signOut(String? e) => setState(() { widget.api.signOut(); _setupError = e; _ready = false; });
+
+  void _signedIn() {
+    setState(() => _ready = true);
+    final code = _pendingCode;
+    _pendingCode = null;
+    if (code != null) _approve(code);
+  }
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<Appearance>(
         valueListenable: appearance,
         builder: (context, mode, _) => MaterialApp(
           title: 'Watchy',
+          navigatorKey: _nav,
           debugShowCheckedModeBanner: false,
           theme: watchyTheme(Brightness.light),
           darkTheme: watchyTheme(Brightness.dark),
@@ -46,8 +125,8 @@ class _WatchyAppState extends State<WatchyApp> {
           // copyWith(extensions:) replaces them all, so keep the palette next to the width-based type roles.
           builder: (context, child) => Theme(data: Theme.of(context).copyWith(extensions: [WatchyType.forWidth(MediaQuery.sizeOf(context).width), WatchyColors.of(context)]), child: child!),
           home: _ready
-              ? Shell(api: widget.api, onSignOut: (e) => setState(() { widget.api.signOut(); _setupError = e; _ready = false; }))
-              : SetupScreen(api: widget.api, error: _setupError, onDone: () => setState(() => _ready = true)),
+              ? Shell(api: widget.api, onSignOut: _signOut)
+              : SetupScreen(api: widget.api, error: _setupError, onDone: _signedIn),
         ),
       );
 }

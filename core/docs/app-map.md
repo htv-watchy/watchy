@@ -22,6 +22,7 @@ Flutter app for macOS, Windows and Linux today; iOS and Android next. The projec
 | `lib/game_sheet.dart` | `showGameSheet` / `GameSheet` / `BroadcastRow` (phone bottom sheet, tablet dialog); `gameName`, `whenLabel`, `gameProgress`, `feedLabel` |
 | `lib/guide.dart` | `GuideView`: grid of 30-min slots ×6, 280 px label column, now-line, `_Detail` header updated on focus/hover |
 | `lib/setup.dart` | `SetupScreen`: sign-in card |
+| `lib/approve.dart` | `ApproveScreen` (phones, Figma `38:1610`): approve or deny a TV sign-in from a scanned `key.zuxi.me/link?code=…` (`Api.lookupDevice`/`approveDevice`, Bearer device token); pops `'signout'` on 401. `WatchyApp` feeds it from `app_links` (iOS/Android only) and holds a code until sign-in finishes |
 | `lib/settings.dart` | `Appearance` enum + `AppearanceSetting` (pref `appearance`) + `appearance` ValueNotifier; `showSettings()` dialog: Appearance theme and Playback stream-format SegmentedButtons |
 | `lib/updater.dart` | `appVersion`, `Update`, `isNewer()`, `Updater.check()`, `installUpdate()`, per-platform `_apply()` (dart:io Process, then `exit(0)`) |
 | `lib/ui.dart` | Palette **`WatchyColors`** (`context.c`), `AlwaysDark`, `titleFont`, `watchyTheme()`, `fmtTime()` (12 h); widgets `Wordmark`, `LiveBadge`, `assetImage()`, `ProviderAvatar`, `MatchupArt`, `Pressable` (FocusableActionDetector + ActivateIntent, hover/focus lift and outline, ensureVisible) |
