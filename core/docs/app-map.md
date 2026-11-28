@@ -43,13 +43,14 @@ Flutter app for macOS, Windows and Linux today; iOS and Android next. The projec
 
 ## Platforms and packaging
 - `macos/`: stock runner, PRODUCT_NAME Watchy, bundle id `me.watchy.mac`, deployment target 12.0, app-sandbox=false, network.client (Debug also server + jit).
+- `ios/`, `android/`: see Mobile readiness.
 - `windows/`: BINARY_NAME Watchy, 1280×720 "Watchy". `linux/`: binary `watchy`, APPLICATION_ID `me.watchy.watchy`, GTK header bar, 1280×720, needs libmpv-dev.
 - `build_dmg.sh <ver>`: build, sign inside-out (hardened runtime), notarize; env MACOS_CERT_P12_BASE64, MACOS_CERT_PASSWORD, APPLE_ID, APPLE_APP_PASSWORD, APPLE_TEAM_ID; without them ad-hoc signs → `dist/Watchy-<v>-macos.dmg`.
 - `packaging/installer.iss`: Inno Setup, per-user, CloseApplications=force, relaunch after silent install. `packaging/build_appimage.sh`: linuxdeploy + appimagetool → AppImage + tar.gz; `watchy.desktop`.
 - CI `.github/workflows/app.yml`: PRs build all three at 0.0.0; dispatch publishes v<ver>. Windows CI replaces the symlink with a copy of `public/` and runs no tests.
 
-## Mobile readiness (iOS/Android not created yet)
-Needs `flutter create --platforms=ios,android .` in `mac/`. Nothing blocks outright (media_kit supports both). Rework: gate `updater.dart` off on mobile; add ios/android to `preferredFormat()` (unknown OS → ts today); fixed widths (320 px cards, 280 px guide column, 460 px dialogs, 36 px paddings); hover/keyboard-only interaction (MouseRegion OSD, tap-to-pause needs an OSD toggle); desktop cursor handling; plaintext password in prefs; bundle ids differ per platform.
+## Mobile readiness
+`ios/` and `android/` exist (task A1): bundle id / applicationId / namespace `me.watchy.app`, display name Watchy, iOS 15.0 (Podfile added by hand), Android minSdk 24 + INTERNET. `gradlew` and the wrapper jar are gitignored by the template; Flutter regenerates them. CI (`app.yml`) builds `android` (debug APK) and `ios` (unsigned debug) on PRs as artifacts only; `release` downloads desktop artifacts only. Done: `updaterSupported()` gates the updater to macos/windows/linux; `preferredFormat()` → fMP4 on ios/android. Still to rework (tasks/mobile-tasks.md A2–A10): fixed widths (320 px cards, 280 px guide column, 460 px dialogs, 36 px paddings); hover/keyboard-only interaction (MouseRegion OSD, tap-to-pause needs an OSD toggle); desktop cursor handling; plaintext password in prefs; bundle ids differ per platform.
 
 ## Tests
 Fixtures via `File('../tests/fixtures/…')`, so run from `mac/`. The guide fixture is time-shifted so 2026-10-23T02:00Z = now. Goldens load fonts from `assets/fonts` and MaterialIcons from `$FLUTTER_ROOT` (default /opt/flutter). No widget tests yet for player, setup, settings, updater or api networking.

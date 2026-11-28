@@ -25,9 +25,10 @@ void main() {
   });
 
   test('platform table', () {
-    for (final os in ['macos', 'windows', 'linux']) {
+    for (final os in ['macos', 'windows', 'linux', 'ios', 'android']) {
       expect(preferredFormat(os), StreamFormat.fmp4);
     }
+    expect(preferredFormat('fuchsia'), StreamFormat.ts);
   });
 
   test('setting overrides Auto; Auto remembers what worked', () async {

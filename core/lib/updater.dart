@@ -6,6 +6,7 @@ import 'ui.dart';
 
 /// Self-update from GitHub Releases: Windows runs the new installer silently,
 /// macOS swaps in the app from the new DMG, Linux replaces the AppImage.
+/// Desktop only: iOS and Android (and any other OS) never check or install.
 const appVersion = String.fromEnvironment('APP_VERSION', defaultValue: '0.0.0');
 const _repo = String.fromEnvironment('UPDATE_REPO', defaultValue: 'htv-watchy/watchy-app');
 
@@ -24,9 +25,13 @@ bool isNewer(String latest, String current) {
   return false;
 }
 
+/// Whether [os] (default: this device) can self-update at all. Linux also needs `$APPIMAGE` (see `_wanted`).
+bool updaterSupported([String? os]) => const {'macos', 'windows', 'linux'}.contains(os ?? Platform.operatingSystem);
+
 class Updater {
   /// Which release asset this install can update itself from, or null.
   static bool Function(String name)? get _wanted {
+    if (!updaterSupported()) return null;
     if (Platform.isWindows) return (n) => n.endsWith('-setup.exe');
     if (Platform.isMacOS) return (n) => n.endsWith('.dmg');
     if (Platform.isLinux && Platform.environment['APPIMAGE'] != null) return (n) => n.endsWith('-x86_64.AppImage');
@@ -52,6 +57,7 @@ class Updater {
 }
 
 Future<void> installUpdate(BuildContext context, Update u) async {
+  if (!updaterSupported()) return; // mobile: never reaches dart:io Process or exit
   final status = ValueNotifier<String>('Downloading Watchy ${u.version}…');
   showDialog<void>(
     context: context,
@@ -82,6 +88,7 @@ Future<void> installUpdate(BuildContext context, Update u) async {
 }
 
 Future<void> _apply(File f) async {
+  if (!updaterSupported()) return;
   if (Platform.isWindows) {
     // Inno Setup: install silently over the current version, then relaunch (see installer.iss).
     await Process.start(f.path, ['/SILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CLOSEAPPLICATIONS'], mode: ProcessStartMode.detached);

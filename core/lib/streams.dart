@@ -12,15 +12,17 @@ enum StreamFormat {
   StreamFormat get other => this == ts ? fmp4 : ts;
 }
 
-/// Auto's first choice per platform. All three desktop builds play through media_kit,
-/// i.e. libmpv + FFmpeg (not AVPlayer on macOS), which handles fMP4 HLS: EXT-X-MAP init
-/// segments and multiple EXT-X-MEDIA audio renditions. Same idea as Android
-/// (android/.../Streams.kt) and Tizen (tizen/js/app.js preferredFormat).
+/// Auto's first choice per platform. Desktop, iOS and Android builds all play through
+/// media_kit, i.e. libmpv + FFmpeg (not AVPlayer/ExoPlayer), which handles fMP4 HLS:
+/// EXT-X-MAP init segments and multiple EXT-X-MEDIA audio renditions. Unknown OS → ts.
+/// Same idea as Android (android/.../Streams.kt) and Tizen (tizen/js/app.js preferredFormat).
 StreamFormat preferredFormat([String? os]) {
   switch (os ?? Platform.operatingSystem) {
     case 'macos':
     case 'windows':
     case 'linux':
+    case 'ios':
+    case 'android':
       return StreamFormat.fmp4;
     default:
       return StreamFormat.ts;
