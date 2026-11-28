@@ -1,4 +1,5 @@
-// Admin CLI: `docker exec -it key node src/admin.ts <command>`. There is no web admin UI.
+// Admin CLI: `docker exec -it key node src/admin.ts <command>`. The admin account also manages
+// the sign-up allowlist on /admin.
 // See docs/pi-auth-service.md → Account store and admin CLI.
 
 import { readFileSync } from "node:fs";
@@ -7,6 +8,7 @@ import { iso } from "./devices.ts";
 import { USERNAME_RE, importUsers } from "./htvusers.ts";
 import { checkNewPassword, createPasswords, type Passwords } from "./passwords.ts";
 import { openStore, type Store } from "./store.ts";
+import { cleanEmail } from "./routes/email.ts";
 
 const USAGE = `Usage: node src/admin.ts <command>
 
@@ -17,6 +19,10 @@ const USAGE = `Usage: node src/admin.ts <command>
   list                      List users
   devices <user>            List a user's devices
   revoke <device-id>        Sign out one device
+  make-admin <user>         Make the user the admin (manages the sign-up allowlist on /admin)
+  allow <email>             Let this email sign up on /signup
+  disallow <email>          Take an email off the sign-up allowlist
+  allowlist                 List the emails that can sign up
   import-htv-users [--file <path>]
                             Import users from HTV_USERS and, with --file, the v1 user list
                             (user:bcrypt-hash pairs). Existing users are left alone.
@@ -106,7 +112,7 @@ export async function runAdmin(argv: string[], store: Store, config: Config, pas
       for (const u of users) {
         const how = [u.password_hash ? "password" : "", u.passkeys ? `${u.passkeys} passkey${u.passkeys === 1 ? "" : "s"}` : ""]
           .filter(Boolean).join(" + ") || "no sign-in yet";
-        io.out(`${u.username}\t${how}\t${u.devices} device${u.devices === 1 ? "" : "s"}\tadded ${iso(u.created_at)?.slice(0, 10)}${u.disabled_at ? "\tdisabled" : ""}`);
+        io.out(`${u.username}\t${how}\t${u.devices} device${u.devices === 1 ? "" : "s"}\t${u.email ?? "no email"}\tadded ${iso(u.created_at)?.slice(0, 10)}${u.is_admin ? "\tadmin" : ""}${u.disabled_at ? "\tdisabled" : ""}`);
       }
       return 0;
     }
@@ -133,6 +139,37 @@ export async function runAdmin(argv: string[], store: Store, config: Config, pas
         return 1;
       }
       io.out(`Signed out ${id}.`);
+      return 0;
+    }
+    case "make-admin": {
+      const user = need(pos[0]);
+      if (!user) return 1;
+      store.setAdmin(user.id, true);
+      io.out(`${user.username} is now the admin. Sign in and open ${config.publicOrigin}/admin to manage who can sign up.`);
+      return 0;
+    }
+    case "allow":
+    case "disallow": {
+      const email = cleanEmail(pos[0]);
+      if (!email) {
+        io.err("Give an email address.");
+        return 1;
+      }
+      if (cmd === "allow") {
+        io.out(store.allowEmail(email, "cli") ? `${email} can sign up at ${config.publicOrigin}/signup` : `${email} is already on the list.`);
+        return 0;
+      }
+      if (!store.disallowEmail(email)) {
+        io.err(`${email} isn't on the list.`);
+        return 1;
+      }
+      io.out(`${email} can no longer sign up. An account already made with it stays.`);
+      return 0;
+    }
+    case "allowlist": {
+      const rows = store.listAllowed();
+      if (!rows.length) io.out("No emails on the sign-up allowlist. Add one with: allow <email>");
+      for (const a of rows) io.out(`${a.email}\t${a.username ? `signed up as ${a.username}` : "not signed up"}\tadded ${iso(a.added_at)?.slice(0, 10)}`);
       return 0;
     }
     case "import-htv-users": {

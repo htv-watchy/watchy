@@ -5,6 +5,7 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { Config } from "./config.ts";
 import type { Logger } from "./log.ts";
+import type { Mailer } from "./mail.ts";
 import type { Passwords } from "./passwords.ts";
 import type { Limiter } from "./ratelimit.ts";
 import { SESSION_IDLE, type Device, type Store, type User } from "./store.ts";
@@ -18,6 +19,7 @@ export type Ctx = {
   log: Logger;
   passwords: Passwords;
   now: () => number;
+  mailer: Mailer;
   limits: {
     /** Password sign-in, the v1 shim and password change: 8 failures per IP per 15 minutes. */
     password: Limiter;
@@ -29,6 +31,14 @@ export type Ctx = {
     start: Limiter;
     /** passkey/options: 60 challenges per IP per 15 minutes, so the table can't be flooded. */
     challenge: Limiter;
+    /** Email code sends: 5 per IP per 15 minutes. */
+    emailIp: Limiter;
+    /** Email code sends: 3 per address per hour. */
+    emailTo: Limiter;
+    /** Every email the server sends: 50 a day, half of Resend's free daily allowance. */
+    emailDay: Limiter;
+    /** Wrong email codes: 10 per IP per 15 minutes (and 5 per code). */
+    emailCheck: Limiter;
   };
 };
 

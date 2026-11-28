@@ -10,7 +10,7 @@ import { PLATFORMS, type Platform } from "../store.ts";
 import { MSG, err, sameOrigin, sessionOf, setSession, type C, type Ctx, type Env } from "../http.ts";
 import { ICON_SVG, TOKENS_CSS } from "../pages/generated.ts";
 import {
-  OS_LABELS, PLATFORM_LABELS, accountPage, authorizePage, errorPage, linkPage, loginPage, setupPage,
+  OS_LABELS, PLATFORM_LABELS, accountPage, adminPage, authorizePage, emailFlowPage, errorPage, linkPage, loginPage, setupPage,
 } from "../pages/render.ts";
 
 const file = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8");
@@ -188,7 +188,29 @@ export function registerPages(app: Hono<Env>, ctx: Ctx) {
   app.get("/account", (c) => {
     const auth = sessionOf(c, ctx);
     if (!auth) return c.redirect("/login?next=%2Faccount", 302);
-    return html(c, accountPage({ username: auth.user.username, hasPassword: !!auth.user.password_hash }));
+    const u = auth.user;
+    return html(c, accountPage({ username: u.username, hasPassword: !!u.password_hash, email: u.email, isAdmin: !!u.is_admin }));
+  });
+
+  // ---- /signup and /recover: email-verified sign-up and recovery ------------------------
+  app.get("/signup", (c) => {
+    const next = safeNext(c.req.query("next"));
+    if (sessionOf(c, ctx)) return c.redirect(next, 302);
+    const email = (c.req.query("email") ?? "").slice(0, 254);
+    return html(c, emailFlowPage({ purpose: "signup", next, email }));
+  });
+
+  app.get("/recover", (c) => {
+    const next = safeNext(c.req.query("next"));
+    return html(c, emailFlowPage({ purpose: "recover", next }));
+  });
+
+  // ---- /admin: the sign-up allowlist ------------------------------------------------------
+  app.get("/admin", (c) => {
+    const auth = sessionOf(c, ctx);
+    if (!auth) return c.redirect("/login?next=%2Fadmin", 302);
+    if (!auth.user.is_admin) return html(c, errorPage("This page is for the admin", "Only the admin account can manage who signs up."), 403);
+    return html(c, adminPage({ username: auth.user.username }));
   });
 
   // ---- App link files ---------------------------------------------------------------------

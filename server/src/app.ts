@@ -14,12 +14,16 @@ import { registerPages } from "./routes/pages.ts";
 import { registerPasskeys } from "./routes/passkeys.ts";
 import { createRelay, registerRemote, type RelayTiming } from "./remote.ts";
 import type { Store } from "./store.ts";
+import { createResendMailer, type Mailer } from "./mail.ts";
+import { registerEmail } from "./routes/email.ts";
 
 export type AppOptions = {
   config: Config;
   store: Store;
   log?: Logger;
   passwords?: Passwords;
+  /** Outgoing mail. Defaults to Resend with RESEND_API_KEY (off when the key is empty). */
+  mailer?: Mailer;
   now?: () => number;
   /** The TCP peer address. Defaults to the Node socket's remote address. */
   peer?: (c: C) => string | undefined;
@@ -49,6 +53,7 @@ export function createApp(opts: AppOptions) {
     log: opts.log ?? silentLogger,
     passwords: opts.passwords ?? createPasswords(),
     now,
+    mailer: opts.mailer ?? createResendMailer(opts.config.resendApiKey, opts.config.mailFrom),
     limits: {
       password: createLimiter(8, FIFTEEN_MINUTES, now),
       passkey: createLimiter(8, FIFTEEN_MINUTES, now),
@@ -56,6 +61,10 @@ export function createApp(opts: AppOptions) {
       device: createLimiter(8, FIFTEEN_MINUTES, now),
       start: createLimiter(10, FIFTEEN_MINUTES, now),
       challenge: createLimiter(60, FIFTEEN_MINUTES, now),
+      emailIp: createLimiter(5, FIFTEEN_MINUTES, now),
+      emailTo: createLimiter(3, 60 * 60 * 1000, now),
+      emailDay: createLimiter(50, 24 * 60 * 60 * 1000, now),
+      emailCheck: createLimiter(10, FIFTEEN_MINUTES, now),
     },
   };
   const clientIp = createClientIp(opts.config.trustProxy);
@@ -83,6 +92,7 @@ export function createApp(opts: AppOptions) {
   registerApi(app, ctx);
   registerPasskeys(app, ctx);
   registerNative(app, ctx);
+  registerEmail(app, ctx);
   registerPages(app, ctx);
   registerRemote(app, ctx);
 

@@ -159,7 +159,7 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
 /* ---- Fields ---------------------------------------------------------------------------- */
 .field { display: flex; flex-direction: column; gap: 6px; }
 label { font-size: 14px; line-height: 1.45; color: var(--text-dim); }
-input[type="text"], input[type="password"] {
+input[type="text"], input[type="password"], input[type="email"] {
   display: block;
   width: 100%;
   min-height: 50px;
@@ -328,3 +328,9 @@ input.code::placeholder { color: var(--text-faint); }
 @media (prefers-reduced-motion: no-preference) {
   .btn { transition: background-color 120ms ease, color 120ms ease; }
 }
+
+/* ---- Email, sign-up and admin ------------------------------------------------------------- */
+.links { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 8px; }
+.check { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--text); }
+.check input { width: 18px; height: 18px; accent-color: var(--accent); }
+.notice { margin-bottom: 8px; }

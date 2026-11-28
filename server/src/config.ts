@@ -14,6 +14,9 @@ export type Config = {
   androidPackage: string;
   androidCertSha256: string[];
   htvUsers: string;
+  /** Resend API key. Empty: email is off (sign-up, email verification and recovery answer 503). */
+  resendApiKey: string;
+  mailFrom: string;
 };
 
 const list = (v: string | undefined) =>
@@ -38,5 +41,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     androidPackage: (env.ANDROID_PACKAGE ?? "").trim(),
     androidCertSha256: list(env.ANDROID_CERT_SHA256),
     htvUsers: env.HTV_USERS ?? "",
+    resendApiKey: (env.RESEND_API_KEY ?? "").trim(),
+    mailFrom: (env.MAIL_FROM ?? "").trim() || "Watchy <noreply@notifications.zuxi.me>",
   };
 }
