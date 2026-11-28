@@ -2,7 +2,7 @@
 
 ## Design
 - Figma file: [Watchy](https://www.figma.com/design/p5OUFkxEnG3T8aSXC7Gpf9/Watchy)
-- Figma file key: `p5OUFkxEnG3T8aSXC7Gpf9`; working page node: `<node-id>` (fill in once the working page exists)
+- Figma file key: `p5OUFkxEnG3T8aSXC7Gpf9`; working page: `Foundations`, node `0:1` (specimen frame `6:2`)
 - Scope: foundations only (color variables, text styles, focus tokens); no screens
 - Token export: `tokens/watchy.tokens.json` (W3C Design Tokens), mapping table `tokens/README.md`
 - Design docs: `docs/design/foundations/` (tokens.md, type.md, a11y.md, review.md)
