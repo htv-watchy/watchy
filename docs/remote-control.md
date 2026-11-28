@@ -158,6 +158,10 @@ Only receivers of the controller's own account are listed.
 - → `{"type":"publish","msg":{…}}` (receivers only): delivered as `msg` to every connected
   controller of the account. Receivers use it for `state`.
 - The relay doesn't read `msg`; it only checks that it's an object under 16 KB.
+- A frame it can't use (not JSON, unknown `type`, a `msg` that isn't an object or is too
+  large, `update` from a controller) gets ← `{"type":"error","code":"bad_request"}`; a
+  `publish` from a controller gets `{"type":"error","code":"not_receiver"}`. The socket stays
+  open. A device of another account is reported `offline`, like one that isn't connected.
 
 ### Limits and lifetime
 - Frames over 64 KB close the socket (1009). More than 20 frames a second per socket
@@ -165,7 +169,9 @@ Only receivers of the controller's own account are listed.
 - The relay pings every 25 s, and closes a socket that hasn't answered for 60 s.
 - When a device is revoked (sign-out, account page, admin CLI), its socket is closed with
   4401 `revoked` and the account's remote key rotates.
-- At most 16 sockets per account.
+- At most 16 sockets per account; the 17th `join` closes with 4429 `too_many_sockets`.
+- More than 20 failed joins (`bad_token`) from one IP in 15 minutes closes later joins from
+  it with 4429 `rate_limited`.
 - Logs: join, leave and errors with device ids only. Never tokens, keys or message bodies.
 
 ---
