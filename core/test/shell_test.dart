@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:watchy_mac/auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:watchy_mac/api.dart';
 import 'package:watchy_mac/main.dart';
@@ -36,6 +39,8 @@ void main() {
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
     final signOuts = <String?>[];
+    // Signed in with a device token; the key server is down, so the saved key stays.
+    final api = await Api.load(prefs, secrets: MemorySecrets({'device_token': 'wdt_test'}), auth: AuthClient(MockClient((_) async => http.Response('', 503))));
     await t.pumpWidget(MaterialApp(
       theme: watchyTheme(Brightness.dark),
       builder: (context, child) => Theme(
@@ -44,7 +49,7 @@ void main() {
             WatchyColors.of(context)
           ]),
           child: child!),
-      home: Shell(api: Api(prefs), onSignOut: signOuts.add),
+      home: Shell(api: api, onSignOut: signOuts.add),
     ));
     await t.pump(const Duration(seconds: 1));
     addTearDown(

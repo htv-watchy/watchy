@@ -45,7 +45,7 @@ Flutter app for macOS, Windows and Linux today; iOS and Android next. The projec
 - Updater: `UPDATE_REPO` (default htv-watchy/watchy-app) releases/latest vs `APP_VERSION` (default 0.0.0 = never update). Assets (`updateAssetMatcher`): `-setup.exe` (Windows), `.dmg` (macOS: bash script with hdiutil+ditto swaps the .app), `-x86_64.AppImage` (Linux, only if `$APPIMAGE` is set), and for package installs (`$WATCHY_PACKAGE` set by the `/usr/bin/watchy` wrapper) `-linux-amd64.deb` / `-linux-x86_64.rpm` / `-linux-x86_64.pkg.tar.zst`, installed by `packageInstallCommand` (pkexec + apt-get, dnf or pacman), then `/usr/bin/watchy` relaunches. These asset names are a release contract.
 
 ## Platforms and packaging
-- `macos/`: stock runner, PRODUCT_NAME Watchy, bundle id `me.watchy.mac`, deployment target 12.0, app-sandbox=false, network.client (Debug also server + jit).
+- `macos/`: stock runner, PRODUCT_NAME Watchy, bundle id `me.watchy.mac`, deployment target 13.5 (the passkeys plugin needs it), app-sandbox=false, network.client (Debug also server + jit).
 - `ios/`, `android/`: see Mobile readiness.
 - `windows/`: BINARY_NAME Watchy, 1280×720 "Watchy". `linux/`: binary `watchy`, APPLICATION_ID `me.watchy.watchy`, GTK header bar, 1280×720, needs libmpv-dev.
 - `build_dmg.sh <ver>`: build, sign inside-out (hardened runtime), notarize; env MACOS_CERT_P12_BASE64, MACOS_CERT_PASSWORD, APPLE_ID, APPLE_APP_PASSWORD, APPLE_TEAM_ID; without them ad-hoc signs → `dist/Watchy-<v>-macos.dmg`.

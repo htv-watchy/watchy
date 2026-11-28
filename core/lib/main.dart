@@ -19,7 +19,7 @@ Future<void> main() async {
   MediaKit.ensureInitialized();
   final prefs = await SharedPreferences.getInstance();
   appearance.value = AppearanceSetting.read(prefs);
-  final api = Api(prefs);
+  final api = await Api.load(prefs);
   runApp(WatchyApp(api));
 }
 

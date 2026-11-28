@@ -1,9 +1,26 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'auth.dart' show authOrigin;
 import 'icons.dart';
 import 'nav.dart';
 import 'streams.dart';
 import 'ui.dart';
+
+/// key.zuxi.me/account: passkeys, password and signed-in devices.
+String get accountUrl => '$authOrigin/account';
+
+/// "Manage account": opens key.zuxi.me/account in the browser.
+class ManageAccountLink extends StatelessWidget {
+  const ManageAccountLink({super.key});
+  @override
+  Widget build(BuildContext context) => TextButton.icon(
+        onPressed: () => launchUrl(Uri.parse(accountUrl), mode: LaunchMode.externalApplication),
+        style: TextButton.styleFrom(foregroundColor: context.c.accent, padding: const EdgeInsets.symmetric(vertical: 12), textStyle: context.type.label, alignment: Alignment.centerLeft),
+        icon: const Icon(Ph.openInBrowser, size: 20),
+        label: const Text('Manage account'),
+      );
+}
 
 /// Settings → Appearance → Theme. System follows the platform's light/dark setting.
 enum Appearance {
@@ -83,6 +100,11 @@ Future<void> showSettings(BuildContext context, SharedPreferences prefs) => show
               ),
               const SizedBox(height: 10),
               Text(cur.hint, style: context.type.bodyS.copyWith(color: c.dim)),
+              const SizedBox(height: 28),
+              Text('ACCOUNT', style: context.type.overline.copyWith(color: c.faint)),
+              const SizedBox(height: 4),
+              Text('Passkeys, password and signed-in devices', style: context.type.bodyS.copyWith(color: c.dim)),
+              const ManageAccountLink(),
             ]),
           ),
           actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Done'))],
@@ -147,8 +169,9 @@ class _SettingsViewState extends State<SettingsView> {
             const SizedBox(height: 28),
             overline('ACCOUNT'),
             if (widget.username.isNotEmpty) Text(widget.username, style: t.labelL.copyWith(color: c.text)),
-            Padding(padding: const EdgeInsets.only(top: 2), child: Text('Signed in with a password', style: t.bodyS.copyWith(color: c.dim))),
-            const SizedBox(height: 16),
+            Padding(padding: const EdgeInsets.only(top: 2), child: Text('Signed in to your Watchy account', style: t.bodyS.copyWith(color: c.dim))),
+            const Align(alignment: Alignment.centerLeft, child: ManageAccountLink()),
+            const SizedBox(height: 8),
             SizedBox(
               height: 46,
               child: FilledButton.icon(
