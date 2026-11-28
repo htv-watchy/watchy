@@ -210,7 +210,7 @@ class _HeroCard extends StatelessWidget {
                   decoration: BoxDecoration(
                     gradient: phone
                         ? const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: [.3, .72, 1], colors: [Color(0x000A0F16), Color(0xEB0A0F16), Color(0xFF0A0F16)])
-                        : const LinearGradient(begin: Alignment.centerLeft, end: Alignment.centerRight, stops: [0, .45, .8], colors: [Color(0xFF0A0F16), Color(0xEB0A0F16), Color(0x000A0F16)]),
+                        : const LinearGradient(begin: Alignment.centerLeft, end: Alignment.centerRight, stops: [0, .5, .85], colors: [Color(0xD90A0F16), Color(0xA60A0F16), Color(0x000A0F16)]), // light enough that the away team shows through
                   ),
                 ),
               ),
