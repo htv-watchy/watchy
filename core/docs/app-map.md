@@ -24,16 +24,18 @@ Flutter app for macOS, Windows and Linux today; iOS and Android next. The projec
 | `lib/settings.dart` | `showSettings()` dialog: Playback stream-format SegmentedButton |
 | `lib/updater.dart` | `appVersion`, `Update`, `isNewer()`, `Updater.check()`, `installUpdate()`, per-platform `_apply()` (dart:io Process, then `exit(0)`) |
 | `lib/ui.dart` | Palette class **`C`**, `titleFont`, `watchyTheme()`, `fmtTime()` (12 h); widgets `Wordmark`, `LiveBadge`, `assetImage()`, `ProviderAvatar`, `MatchupArt`, `Pressable` (FocusableActionDetector + ActivateIntent, hover/focus lift and outline, ensureVisible) |
+| `lib/icons.dart` | `Ph`: Phosphor Regular `IconData` per concept (home, guide, settings, play, pause, back, retry, update, …), font `assets/fonts/Phosphor-Regular.ttf`. phosphor_flutter 2.1.0 doesn't compile on Flutter 3.50 (`IconData` is final), so the font is vendored |
 | `lib/assets.dart` | NHL team set, `teamLogo`/`matchupImage` paths, `providerLogo()` regex table → `assets/public/providers/*.webp\|svg` |
 | `test/streams_test.dart` | URL rewrite, channelKey, platform table, `Streams.choose` with `SharedPreferences.setMockInitialValues` |
+| `test/type_test.dart` | Type role sizes (Desktop, Phone), families/weights/tracking, `forWidth`, `context.type` |
 | `test/screens_test.dart` | Parser assertions on fixtures (9 channels, 18 programmes, 9 soon) + goldens home/guide at 2880×1800 dpr 2 → `test/goldens/{home,guide}.png` |
 
 ## Patterns
 - State: StatefulWidget + `setState` everywhere; one `ValueNotifier` for update progress. No Provider/Riverpod/Bloc, no DI: `Api` is passed down by constructor.
 - Navigation: `Navigator.push` for the player only; Home/Guide is an int tab in Shell; dialogs via `showDialog`.
 - Keyboard: player Esc/Backspace back, Up/PgUp and Down/PgDn change stream, Space pause, Enter retry/OSD (`Focus.onKeyEvent`). Elsewhere `Pressable` with autofocus on the first item (TV-style arrow nav). Mouse hover drives OSD and cursor hiding.
-- Theme: dark only. `C.bg` 0B0E13, `surface` 151A22, `surfaceHi` 1E2530, `stroke` 2A3240, `text` F2F4F8, `dim` 9AA4B2, `faint` 5F6978, `accent` 4C8DFF, `accentDim` 1F3A66, `live` E5484D, `soon` F0A93B. Fonts: IBMPlexSans default (400/500/600), DMSans `titleFont` (500/600/700), Anxler wordmark (`mac/assets/fonts`). TextStyles are inline (no text-style tokens).
-- Style: terse long lines, inline TextStyles, Dart 3 records/patterns; relative imports inside `lib/`, `package:watchy_mac/` in tests.
+- Theme: dark only. `C.bg` 0B0E13, `surface` 151A22, `surfaceHi` 1E2530, `stroke` 2A3240, `text` F2F4F8, `dim` 9AA4B2, `faint` 5F6978, `accent` 4C8DFF, `accentDim` 1F3A66, `live` E5484D, `soon` F0A93B. Fonts (task A2): PT Sans default `bodyFont` (400/700), Barlow Condensed SemiBold `titleFont` (600) for titles and matchups, Anxler wordmark (`mac/assets/fonts`; OFL/MIT texts in `docs/fonts/`). Text uses type roles: `context.type.<role>` (`WatchyType` ThemeExtension in `ui.dart`: display, title1–3, matchup, matchupS, bodyL, body, bodyS, caption, labelL, label, labelS, labelXS, overline, badge, code), Desktop sizes at ≥600 px and Phone sizes below (set by `MaterialApp.builder` in `main.dart`). Icons: `Ph.<concept>` in `icons.dart` (Phosphor Regular font bundled as `Phosphor`; no Material icons). Sizes and the concept table: `watchy/docs/design/foundations/fonts-and-icons.md`.
+- Style: terse long lines, type roles via `context.type` (no inline font sizes), Dart 3 records/patterns; relative imports inside `lib/`, `package:watchy_mac/` in tests.
 
 ## Data flow
 - Auth: `Api.authUrl` = `String.fromEnvironment('AUTH_URL', default 'https://tv.zuxi.me/auth/key')`; POST `{username,password}` → `{secret, base?, error?}`; 401 → `AuthException`.
@@ -53,7 +55,7 @@ Flutter app for macOS, Windows and Linux today; iOS and Android next. The projec
 `ios/` and `android/` exist (task A1): bundle id / applicationId / namespace `me.watchy.app`, display name Watchy, iOS 15.0 (Podfile added by hand), Android minSdk 24 + INTERNET. `gradlew` and the wrapper jar are gitignored by the template; Flutter regenerates them. CI (`app.yml`) builds `android` (debug APK) and `ios` (unsigned debug) on PRs as artifacts only; `release` downloads desktop artifacts only. Done: `updaterSupported()` gates the updater to macos/windows/linux; `preferredFormat()` → fMP4 on ios/android. Still to rework (tasks/mobile-tasks.md A2–A10): fixed widths (320 px cards, 280 px guide column, 460 px dialogs, 36 px paddings); hover/keyboard-only interaction (MouseRegion OSD, tap-to-pause needs an OSD toggle); desktop cursor handling; plaintext password in prefs; bundle ids differ per platform.
 
 ## Tests
-Fixtures via `File('../tests/fixtures/…')`, so run from `mac/`. The guide fixture is time-shifted so 2026-10-23T02:00Z = now. Goldens load fonts from `assets/fonts` and MaterialIcons from `$FLUTTER_ROOT` (default /opt/flutter). No widget tests yet for player, setup, settings, updater or api networking.
+Fixtures via `File('../tests/fixtures/…')`, so run from `mac/`. The guide fixture is time-shifted so 2026-10-23T02:00Z = now. Goldens load fonts (PT Sans, Barlow Condensed, Phosphor, Anxler) from `assets/fonts` and MaterialIcons from `$FLUTTER_ROOT` (default /opt/flutter). No widget tests yet for player, setup, settings, updater or api networking.
 
 ## Parity twins (shared logic; see parity-checker)
 | Logic | here | watchy-web | watchy-tv |

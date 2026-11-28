@@ -31,21 +31,19 @@ flutter:
     - family: Anxler
       fonts:
         - asset: assets/fonts/anxler.ttf
-    # Titles
-    - family: DMSans
+    # Phosphor Icons Regular (lib/icons.dart)
+    - family: Phosphor
       fonts:
-        - asset: assets/fonts/DMSans-Medium.ttf
-          weight: 500
-        - asset: assets/fonts/DMSans-SemiBold.ttf
+        - asset: assets/fonts/Phosphor-Regular.ttf
+    # Titles and game matchups (Display, Title 1-3, Matchup, Matchup S)
+    - family: BarlowCondensed
+      fonts:
+        - asset: assets/fonts/BarlowCondensed-SemiBold.ttf
           weight: 600
-        - asset: assets/fonts/DMSans-Bold.ttf
-          weight: 700
-    # Everything else
-    - family: IBMPlexSans
+    # Everything else (body, labels, buttons, badges, codes)
+    - family: PTSans
       fonts:
-        - asset: assets/fonts/IBMPlexSans-Regular.ttf
+        - asset: assets/fonts/PTSans-Regular.ttf
           weight: 400
-        - asset: assets/fonts/IBMPlexSans-Medium.ttf
-          weight: 500
-        - asset: assets/fonts/IBMPlexSans-SemiBold.ttf
-          weight: 600
+        - asset: assets/fonts/PTSans-Bold.ttf
+          weight: 700

@@ -10,6 +10,7 @@ import 'player.dart';
 import 'settings.dart';
 import 'setup.dart';
 import 'updater.dart';
+import 'icons.dart';
 import 'ui.dart';
 
 Future<void> main() async {
@@ -35,6 +36,7 @@ class _WatchyAppState extends State<WatchyApp> {
         title: 'Watchy',
         debugShowCheckedModeBanner: false,
         theme: watchyTheme(),
+        builder: (context, child) => Theme(data: Theme.of(context).copyWith(extensions: [WatchyType.forWidth(MediaQuery.sizeOf(context).width)]), child: child!),
         home: _ready
             ? Shell(api: widget.api, onSignOut: (e) => setState(() { widget.api.signOut(); _setupError = e; _ready = false; }))
             : SetupScreen(api: widget.api, error: _setupError, onDone: () => setState(() => _ready = true)),
@@ -117,7 +119,7 @@ class _ShellState extends State<Shell> {
             foregroundColor: sel ? C.text : C.dim,
             shape: const StadiumBorder(),
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-            textStyle: const TextStyle(fontFamily: titleFont, fontSize: 15, fontWeight: FontWeight.w600),
+            textStyle: context.type.label,
           ),
           child: Text(label),
         ),
@@ -141,16 +143,16 @@ class _ShellState extends State<Shell> {
                 child: FilledButton.icon(
                   onPressed: () => installUpdate(context, _update!),
                   style: FilledButton.styleFrom(backgroundColor: C.accent, foregroundColor: C.text),
-                  icon: const Icon(Icons.system_update_alt, size: 18),
+                  icon: const Icon(Ph.update, size: 20),
                   label: Text('Update to ${_update!.version}'),
                 ),
               ),
-            if (_error != null) Padding(padding: const EdgeInsets.only(right: 16), child: Text(_error!, style: const TextStyle(color: C.live, fontSize: 13))),
-            Text(fmtTime(DateTime.now()), style: const TextStyle(color: C.dim, fontSize: 15)),
+            if (_error != null) Padding(padding: const EdgeInsets.only(right: 16), child: Text(_error!, style: context.type.bodyS.copyWith(color: C.live))),
+            Text(fmtTime(DateTime.now()), style: context.type.body.copyWith(color: C.dim)),
             const SizedBox(width: 8),
-            IconButton(tooltip: 'Refresh', onPressed: _load, icon: const Icon(Icons.refresh, color: C.dim, size: 20)),
-            IconButton(tooltip: 'Settings', onPressed: () => showSettings(context, widget.api.prefs), icon: const Icon(Icons.settings_outlined, color: C.dim, size: 20)),
-            IconButton(tooltip: 'Sign out', onPressed: () => widget.onSignOut(null), icon: const Icon(Icons.logout, color: C.dim, size: 20)),
+            IconButton(tooltip: 'Refresh', onPressed: _load, icon: const Icon(Ph.retry, color: C.dim, size: 20)),
+            IconButton(tooltip: 'Settings', onPressed: () => showSettings(context, widget.api.prefs), icon: const Icon(Ph.settings, color: C.dim, size: 20)),
+            IconButton(tooltip: 'Sign out', onPressed: () => widget.onSignOut(null), icon: const Icon(Ph.signOut, color: C.dim, size: 20)),
           ]),
         ),
         Expanded(

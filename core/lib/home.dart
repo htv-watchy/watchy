@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'models.dart';
+import 'icons.dart';
 import 'ui.dart';
 
 class HomeView extends StatelessWidget {
@@ -13,9 +14,9 @@ class HomeView extends StatelessWidget {
     if (games.isEmpty) {
       return Center(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text(error != null ? "Can't reach the stream server" : 'No live games right now', style: const TextStyle(fontFamily: titleFont, fontSize: 22, fontWeight: FontWeight.w600)),
+          Text(error != null ? "Can't reach the stream server" : 'No live games right now', style: context.type.title3),
           const SizedBox(height: 10),
-          Text(error ?? 'Games appear here when they start. This window refreshes automatically.', style: const TextStyle(color: C.dim, fontSize: 15)),
+          Text(error ?? 'Games appear here when they start. This window refreshes automatically.', style: context.type.body.copyWith(color: C.dim)),
         ]),
       );
     }
@@ -54,7 +55,7 @@ class _GameRow extends StatelessWidget {
             MatchupArt(g),
             const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.bottomCenter, end: Alignment(0, .2), colors: [Color(0xE60B0E13), Color(0x000B0E13)]))),
             Positioned(left: 12, top: 12, child: LiveBadge(g.live)),
-            const Positioned(left: 14, bottom: 12, child: Row(children: [Icon(Icons.play_arrow_rounded, size: 20), SizedBox(width: 4), Text('Watch', style: TextStyle(fontWeight: FontWeight.w600))])),
+            Positioned(left: 14, bottom: 12, child: Row(children: [const Icon(Ph.play, size: 20), const SizedBox(width: 4), Text('Watch', style: context.type.label)])),
           ]),
         ),
       ),
@@ -62,11 +63,11 @@ class _GameRow extends StatelessWidget {
       Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const SizedBox(height: 4),
-          Text(g.title, style: const TextStyle(fontFamily: titleFont, fontSize: 26, fontWeight: FontWeight.w600)),
+          Text(g.title, style: context.type.title2),
           const SizedBox(height: 6),
-          Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: C.dim, fontSize: 14)),
+          Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.type.body.copyWith(color: C.dim)),
           const SizedBox(height: 18),
-          Text('${g.feeds.length} ${g.feeds.length == 1 ? 'STREAM' : 'STREAMS'}', style: const TextStyle(color: C.faint, fontSize: 11, letterSpacing: 1.5, fontWeight: FontWeight.w600)),
+          Text('${g.feeds.length} ${g.feeds.length == 1 ? 'STREAM' : 'STREAMS'}', style: context.type.overline.copyWith(color: C.faint)),
           const SizedBox(height: 10),
           Wrap(spacing: 10, runSpacing: 10, children: [for (final c in g.feeds) _FeedChip(c, () => onPlay(c))]),
         ]),
@@ -95,8 +96,8 @@ class _FeedChip extends StatelessWidget {
           ProviderAvatar(c.provider, size: 32),
           const SizedBox(width: 10),
           Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            Text(c.provider, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-            if (showRole) Text(role == Role.home ? 'Home feed' : 'Away feed', style: const TextStyle(fontSize: 11, color: C.dim)),
+            Text(c.provider, style: context.type.labelS),
+            if (showRole) Text(role == Role.home ? 'Home feed' : 'Away feed', style: context.type.caption.copyWith(color: C.dim)),
           ]),
         ]),
       ),

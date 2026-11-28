@@ -45,7 +45,7 @@ class _GuideViewState extends State<GuideView> {
       for (final g in buildGames(widget.channels, widget.programmes))
         for (final c in g.feeds) (c, _dedupe((byCh[c.id] ?? [])..sort((a, b) => a.s.compareTo(b.s)))),
     ];
-    if (rows.isEmpty) return const Center(child: Text('Nothing on right now', style: TextStyle(color: C.dim, fontSize: 18)));
+    if (rows.isEmpty) return Center(child: Text('Nothing on right now', style: context.type.title3.copyWith(color: C.dim)));
     final sel = _sel ?? (rows.first.$1, rows.first.$2.firstOrNull);
 
     return Padding(
@@ -55,13 +55,13 @@ class _GuideViewState extends State<GuideView> {
         LayoutBuilder(builder: (context, box) {
           final w = box.maxWidth - 280;
           return Row(children: [
-            const SizedBox(width: 280, child: Text('TODAY', style: TextStyle(color: C.faint, fontSize: 11, letterSpacing: 1.5, fontWeight: FontWeight.w600))),
+            SizedBox(width: 280, child: Text('TODAY', style: context.type.overline.copyWith(color: C.faint))),
             SizedBox(
               width: w,
               height: 30,
               child: Stack(children: [
                 for (var i = 0; i < _slots; i++)
-                  Positioned(left: w * i / _slots, top: 6, child: Text(fmtTime(from.add(_slot * i)), style: const TextStyle(color: C.dim, fontSize: 13))),
+                  Positioned(left: w * i / _slots, top: 6, child: Text(fmtTime(from.add(_slot * i)), style: context.type.caption.copyWith(color: C.dim))),
               ]),
             ),
           ]);
@@ -101,10 +101,10 @@ class _Detail extends StatelessWidget {
     var meta = c.provider;
     if (p != null) meta += '  ·  ${fmtTime(p!.s)} – ${fmtTime(p!.e)}  ·  ${p!.soon || DateTime.now().isBefore(p!.s) ? 'Starting soon' : 'Live'}';
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(p?.title ?? c.game, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontFamily: titleFont, fontSize: 24, fontWeight: FontWeight.w600)),
+      Text(p?.title ?? c.game, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.type.title3),
       const SizedBox(height: 6),
-      Text(meta, style: const TextStyle(color: C.dim, fontSize: 14)),
-      if (p?.d != null) Text(p!.d!, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: C.dim, fontSize: 14)),
+      Text(meta, style: context.type.body.copyWith(color: C.dim)),
+      if (p?.d != null) Text(p!.d!, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.type.body.copyWith(color: C.dim)),
     ]);
   }
 }
@@ -130,9 +130,9 @@ class _Row extends StatelessWidget {
             const SizedBox(width: 12),
             Expanded(
               child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(channel.game, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontFamily: titleFont, fontSize: 15, fontWeight: FontWeight.w600)),
+                Text(channel.game, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.type.matchupS),
                 const SizedBox(height: 3),
-                Text(channel.provider, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: C.dim)),
+                Text(channel.provider, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.type.caption.copyWith(color: C.dim)),
               ]),
             ),
             const SizedBox(width: 12),
@@ -163,9 +163,9 @@ class _Row extends StatelessWidget {
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 12),
                         child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text(p?.title ?? channel.game, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontFamily: titleFont, fontSize: 14, fontWeight: FontWeight.w600)),
+                          Text(p?.title ?? channel.game, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.type.matchupS),
                           const SizedBox(height: 3),
-                          Text(p == null ? 'Live stream' : p.soon ? 'Starting soon' : '${fmtTime(p.s)} – ${fmtTime(p.e)}', maxLines: 1, style: const TextStyle(fontSize: 12, color: C.dim)),
+                          Text(p == null ? 'Live stream' : p.soon ? 'Starting soon' : '${fmtTime(p.s)} – ${fmtTime(p.e)}', maxLines: 1, style: context.type.caption.copyWith(color: C.dim)),
                         ]),
                       ),
                     ),

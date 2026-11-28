@@ -17,17 +17,65 @@ class C {
   static const soon = Color(0xFFF0A93B);
 }
 
-/// Titles use DM Sans; all other text uses IBM Plex Sans (the theme default).
-const titleFont = 'DMSans';
+/// Barlow Condensed SemiBold: titles and game matchups. PT Sans: everything else (the theme default).
+/// Source: `watchy/docs/design/foundations/fonts-and-icons.md`.
+const titleFont = 'BarlowCondensed';
+const bodyFont = 'PTSans';
 
-ThemeData watchyTheme() => ThemeData(
+/// Type roles (fonts-and-icons.md §2). Desktop covers desktop and tablet; Phone is for widths under 600.
+/// Overline, Badge and Code are all caps: pass upper-case text, the style only sets the spacing.
+class WatchyType extends ThemeExtension<WatchyType> {
+  final TextStyle display, title1, title2, title3, matchup, matchupS;
+  final TextStyle bodyL, body, bodyS, caption;
+  final TextStyle labelL, label, labelS, labelXS, overline, badge, code;
+
+  const WatchyType._({
+    required this.display, required this.title1, required this.title2, required this.title3, required this.matchup, required this.matchupS,
+    required this.bodyL, required this.body, required this.bodyS, required this.caption,
+    required this.labelL, required this.label, required this.labelS, required this.labelXS, required this.overline, required this.badge, required this.code,
+  });
+
+  static TextStyle _title(double s) => TextStyle(fontFamily: titleFont, fontSize: s, fontWeight: FontWeight.w600);
+  static TextStyle _body(double s) => TextStyle(fontFamily: bodyFont, fontSize: s, fontWeight: FontWeight.w400, height: 1.4);
+  static TextStyle _label(double s, [double tracking = 0]) => TextStyle(fontFamily: bodyFont, fontSize: s, fontWeight: FontWeight.w700, letterSpacing: s * tracking);
+
+  /// Sizes in role order: titles [display, title1, title2, title3, matchup, matchupS], body [bodyL, body, bodyS, caption],
+  /// labels [labelL, label, labelS, labelXS, overline, badge, code].
+  factory WatchyType._sizes(List<double> t, List<double> b, List<double> l) => WatchyType._(
+        display: _title(t[0]), title1: _title(t[1]), title2: _title(t[2]), title3: _title(t[3]), matchup: _title(t[4]), matchupS: _title(t[5]),
+        bodyL: _body(b[0]), body: _body(b[1]), bodyS: _body(b[2]), caption: _body(b[3]),
+        labelL: _label(l[0]), label: _label(l[1]), labelS: _label(l[2]), labelXS: _label(l[3]),
+        overline: _label(l[4], .10), badge: _label(l[5], .08), code: _label(l[6], .10),
+      );
+
+  static final desktop = WatchyType._sizes([44, 32, 28, 22, 20, 16], [16, 14, 13, 12], [16, 15, 14, 12, 12, 11, 28]);
+  static final phone = WatchyType._sizes([36, 28, 24, 20, 18, 16], [16, 14, 13, 12], [16, 15, 14, 12, 12, 11, 28]);
+
+  /// Phone sizes below 600 px wide, Desktop sizes otherwise (tablet uses Desktop).
+  static WatchyType forWidth(double width) => width < 600 ? phone : desktop;
+
+  static WatchyType of(BuildContext context) => Theme.of(context).extension<WatchyType>() ?? desktop;
+
+  @override
+  WatchyType copyWith() => this;
+  @override
+  WatchyType lerp(WatchyType? other, double t) => other == null || t < .5 ? this : other;
+}
+
+/// Shorthand for the current type roles: `context.type.title1`.
+extension WatchyTypeContext on BuildContext {
+  WatchyType get type => WatchyType.of(this);
+}
+
+ThemeData watchyTheme([WatchyType? type]) => ThemeData(
       brightness: Brightness.dark,
-      fontFamily: 'IBMPlexSans',
+      fontFamily: bodyFont,
       scaffoldBackgroundColor: C.bg,
       colorScheme: const ColorScheme.dark(primary: C.accent, surface: C.surface, onSurface: C.text),
       focusColor: C.accent.withValues(alpha: .25),
       textTheme: const TextTheme(bodyMedium: TextStyle(color: C.text)),
       tooltipTheme: const TooltipThemeData(decoration: BoxDecoration(color: C.surfaceHi, borderRadius: BorderRadius.all(Radius.circular(6)))),
+      extensions: [type ?? WatchyType.desktop],
     );
 
 String fmtTime(DateTime t) {
@@ -49,7 +97,7 @@ class LiveBadge extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
         decoration: BoxDecoration(color: live ? C.live : C.soon, borderRadius: BorderRadius.circular(4)),
-        child: Text(live ? 'LIVE' : 'SOON', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1, color: live ? C.text : C.bg)),
+        child: Text(live ? 'LIVE' : 'SOON', style: context.type.badge.copyWith(color: live ? C.text : C.bg)),
       );
 }
 
@@ -72,7 +120,7 @@ class ProviderAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget initials() => Center(child: Text(_initials, style: TextStyle(fontSize: size / 2.8, fontWeight: FontWeight.w600, color: C.text)));
+    Widget initials() => Center(child: Text(_initials, style: context.type.labelXS.copyWith(fontSize: size / 2.8, color: C.text)));
     final logo = providerLogo(provider);
     return Container(
       width: size,
@@ -96,7 +144,7 @@ class MatchupArt extends StatelessWidget {
           child: isTeam(game.away) && isTeam(game.home)
               ? Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                   SizedBox(width: 72, height: 72, child: assetImage(teamLogo(game.away)!, fit: BoxFit.contain)),
-                  const Padding(padding: EdgeInsets.symmetric(horizontal: 18), child: Text('@', style: TextStyle(fontSize: 22, color: C.faint))),
+                  Padding(padding: const EdgeInsets.symmetric(horizontal: 18), child: Text('@', style: context.type.title3.copyWith(color: C.faint))),
                   SizedBox(width: 72, height: 72, child: assetImage(teamLogo(game.home)!, fit: BoxFit.contain)),
                 ])
               : const Wordmark(size: 34),

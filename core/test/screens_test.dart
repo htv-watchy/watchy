@@ -23,11 +23,12 @@ void main() {
   late List<Programme> programmes;
 
   setUpAll(() async {
-    await _font('IBMPlexSans', ['assets/fonts/IBMPlexSans-Regular.ttf', 'assets/fonts/IBMPlexSans-Medium.ttf', 'assets/fonts/IBMPlexSans-SemiBold.ttf']);
-    await _font('DMSans', ['assets/fonts/DMSans-Medium.ttf', 'assets/fonts/DMSans-SemiBold.ttf', 'assets/fonts/DMSans-Bold.ttf']);
+    await _font('PTSans', ['assets/fonts/PTSans-Regular.ttf', 'assets/fonts/PTSans-Bold.ttf']);
+    await _font('BarlowCondensed', ['assets/fonts/BarlowCondensed-SemiBold.ttf']);
     await _font('Anxler', ['assets/fonts/anxler.ttf']);
     final flutterRoot = Platform.environment['FLUTTER_ROOT'] ?? '/opt/flutter';
     await _font('MaterialIcons', ['$flutterRoot/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf']);
+    await _font('Phosphor', ['assets/fonts/Phosphor-Regular.ttf']);
     channels = parseM3U(File('../tests/fixtures/playlist.m3u').readAsStringSync());
     // Shift the fixture guide so 2026-10-23T02:00Z is "now".
     final shift = DateTime.now().difference(DateTime.utc(2026, 10, 23, 2));
@@ -60,7 +61,7 @@ void main() {
           : GuideView(channels: channels, programmes: programmes, onPlay: (_) {});
       await t.runAsync(() async {
         await t.pumpWidget(frame(Column(children: [
-          const Padding(padding: EdgeInsets.fromLTRB(36, 22, 36, 10), child: Row(children: [Wordmark(size: 28), SizedBox(width: 32), Text('Home      Guide', style: TextStyle(fontSize: 15, color: C.dim))])),
+          Padding(padding: const EdgeInsets.fromLTRB(36, 22, 36, 10), child: Row(children: [const Wordmark(size: 28), const SizedBox(width: 32), Text('Home      Guide', style: WatchyType.desktop.label.copyWith(color: C.dim))])),
           Expanded(child: body),
         ])));
         for (final e in find.byType(Image).evaluate()) {

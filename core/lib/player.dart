@@ -8,6 +8,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'api.dart';
 import 'models.dart';
 import 'streams.dart';
+import 'icons.dart';
 import 'ui.dart';
 
 /// Full-window live player. Up/Down switch streams, Space pauses, Esc goes back.
@@ -253,20 +254,20 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   Positioned(
                     left: 28, top: 24, right: 28,
                     child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      IconButton(tooltip: 'Back (Esc)', onPressed: () => Navigator.of(context).pop(), icon: const Icon(Icons.arrow_back, color: C.text)),
+                      IconButton(tooltip: 'Back (Esc)', onPressed: () => Navigator.of(context).pop(), icon: const Icon(Ph.back, color: C.text, size: 20)),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           const LiveBadge(true),
                           const SizedBox(height: 8),
-                          Text(_ch.game, style: const TextStyle(fontFamily: titleFont, fontSize: 24, fontWeight: FontWeight.w600)),
+                          Text(_ch.game, style: context.type.title3),
                           const SizedBox(height: 4),
                           Text(_error ?? '${_ch.provider}${widget.queue.length > 1 ? '  ·  ${_i + 1}/${widget.queue.length}  ·  ↑↓ change stream' : ''}',
-                              style: TextStyle(color: _error != null ? C.live : C.dim, fontSize: 14)),
+                              style: context.type.body.copyWith(color: _error != null ? C.live : C.dim)),
                         ]),
                       ),
                       if (ready)
-                        IconButton(tooltip: 'Play/Pause (Space)', onPressed: _togglePause, icon: Icon(_playing ? Icons.pause : Icons.play_arrow, color: C.text)),
+                        IconButton(tooltip: 'Play/Pause (Space)', onPressed: _togglePause, icon: Icon(_playing ? Ph.pause : Ph.play, color: C.text, size: 20)),
                     ]),
                   ),
                   if (sameGame.length > 1)

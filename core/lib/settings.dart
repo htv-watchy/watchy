@@ -10,13 +10,13 @@ Future<void> showSettings(BuildContext context, SharedPreferences prefs) => show
         final cur = Streams.setting(prefs);
         return AlertDialog(
           backgroundColor: C.surface,
-          title: const Text('Settings', style: TextStyle(fontFamily: titleFont, fontSize: 22, fontWeight: FontWeight.w600)),
+          title: Text('Settings', style: context.type.title2),
           content: SizedBox(
             width: 460,
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('PLAYBACK', style: TextStyle(color: C.faint, fontSize: 12, fontWeight: FontWeight.w600, letterSpacing: 1.2)),
+              Text('PLAYBACK', style: context.type.overline.copyWith(color: C.faint)),
               const SizedBox(height: 12),
-              const Text('Stream format', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+              Text('Stream format', style: context.type.labelL),
               const SizedBox(height: 10),
               SegmentedButton<StreamFormat>(
                 showSelectedIcon: false,
@@ -34,7 +34,7 @@ Future<void> showSettings(BuildContext context, SharedPreferences prefs) => show
                 },
               ),
               const SizedBox(height: 10),
-              Text(cur.hint, style: const TextStyle(color: C.dim, fontSize: 13)),
+              Text(cur.hint, style: context.type.bodyS.copyWith(color: C.dim)),
             ]),
           ),
           actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Done'))],
