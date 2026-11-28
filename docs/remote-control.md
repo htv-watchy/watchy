@@ -111,6 +111,10 @@ secrets, and every frame after the handshake is signed with a per-connection key
    The controller checks `M2`, so it knows the receiver is on the same account too.
 
 - Nonces are 16 random bytes, base64url. HMAC is HMAC-SHA256, output base64url.
+- **Encoding (pinned):** all base64url is sent **without padding**; readers accept it with
+  or without. HMAC inputs are the UTF-8 bytes of the strings shown. The HMAC key is always
+  **raw bytes**: the remote key is the 32 bytes decoded from `key`, and the session key `S`
+  below is the **raw 32-byte HMAC output**, never its base64url text.
 - **Session key:** `S = HMAC(key, "watchy-remote-v1|session|" + Nr + "|" + Nc)`.
 - Each side has 5 s to finish the handshake, or the other closes.
 - Failure closes the socket with code **4401** and reason `key_mismatch` (unknown
@@ -123,7 +127,8 @@ Each text frame is `<mac>.<json>`, where `json` is the message as sent and
 direction; a frame with a bad MAC or a `seq` that doesn't increase closes the socket (4401
 `bad_mac` / `replay`).
 
-- Ping every 20 s (WebSocket ping). No pong for 45 s closes the connection.
+- Ping every 20 s (WebSocket ping). No pong for 45 s closes the connection. Answer pings
+  at once: some controllers (dart:io) close when a pong doesn't arrive within 20 s.
 - A receiver accepts up to 4 direct controllers at once.
 
 ## Relay path
