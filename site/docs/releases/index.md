@@ -5,14 +5,14 @@ Every Watchy app is released from a GitHub Actions workflow in its own repo, run
 | App | Repo | Workflow | Release assets |
 |---|---|---|---|
 | Mac, Windows, Linux | [watchy-app][app-releases] | **Desktop apps** (`app.yml`) | `Watchy-<v>-macos.dmg`, `-windows-x64-setup.exe`, `-windows-x64-portable.zip`, `-linux-amd64.deb`, `-linux-x86_64.rpm`, `-linux-x86_64.pkg.tar.zst`, `-linux-x86_64.AppImage`, `.tar.gz` |
-| iPhone, Android phone | [watchy-app][mobile-releases] | same run, when the phone signing secrets are set | `Watchy-<v>-ios.ipa` + `manifest.plist`, `Watchy-<v>-android.apk`; the [phone install page][mobile-install] |
+| iPhone, Android phone | [watchy-mobile][mobile-releases] | **Phone apps** (`mobile.yml`) | `Watchy-<v>-ios.ipa` + `manifest.plist`, `Watchy-<v>-android.apk`, `Watchy-<v>-install-page.zip`; served on the [phone install page][mobile-install] |
 | Android TV, Samsung TV | [watchy-tv][tv-releases] | **TV apps** (`tv.yml`) | `Watchy-<v>-androidtv.apk`, `Watchy-<v>-samsung-tizen.wgt`, `watchy-tizen-ota.json` |
 | htv server | [htv][htv-repo] | `docker.yml`, on every push to `main` and on `v*` tags | `ghcr.io/htv-watchy/htv` (`latest`, `<semver>`, `sha-…`), `ghcr.io/htv-watchy/htv-byparr` |
 
 ## Running a release
 
 1. Merge the changes to `main`.
-2. In the repo, open **Actions**, pick the workflow (**Desktop apps** or **TV apps**) and choose **Run workflow** with the new version, for example `2.3.1`.
+2. In the repo, open **Actions**, pick the workflow (**Desktop apps**, **Phone apps** or **TV apps**) and choose **Run workflow** with the new version, for example `2.3.1`.
 3. The run builds and signs every app, then publishes release `v<version>` marked as latest. Installed apps pick it up on their next launch.
 
 !!! danger "Never rename release assets"
