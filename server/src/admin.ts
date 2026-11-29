@@ -9,6 +9,7 @@ import { USERNAME_RE, importUsers } from "./htvusers.ts";
 import { checkNewPassword, createPasswords, type Passwords } from "./passwords.ts";
 import { openStore, type Store } from "./store.ts";
 import { cleanEmail } from "./routes/email.ts";
+import { previewTables } from "./previews/service.ts";
 
 const USAGE = `Usage: node src/admin.ts <command>
 
@@ -23,6 +24,7 @@ const USAGE = `Usage: node src/admin.ts <command>
   allow <email>             Let this email sign up on /signup
   disallow <email>          Take an email off the sign-up allowlist
   allowlist                 List the emails that can sign up
+  previews-cost             Game preview spend per day (last 14 days) and this month
   import-htv-users [--file <path>]
                             Import users from HTV_USERS and, with --file, the v1 user list
                             (user:bcrypt-hash pairs). Existing users are left alone.
@@ -164,6 +166,12 @@ export async function runAdmin(argv: string[], store: Store, config: Config, pas
         return 1;
       }
       io.out(`${email} can no longer sign up. An account already made with it stays.`);
+      return 0;
+    }
+    case "previews-cost": {
+      const t = previewTables(store.db);
+      for (const d of t.usage(14)) io.out(`${d.day}  ${String(d.requests).padStart(4)} calls  ${d.input_tokens} in / ${d.output_tokens} out  $${d.usd.toFixed(4)}`);
+      io.out(`This month: $${t.month().toFixed(4)}`);
       return 0;
     }
     case "allowlist": {

@@ -18,6 +18,9 @@ import type { Store } from "./store.ts";
 import { createResendMailer, type Mailer } from "./mail.ts";
 import { registerEmail } from "./routes/email.ts";
 import { registerProfile } from "./routes/profile.ts";
+import { registerPreviews } from "./routes/previews.ts";
+import { createPreviews, type Previews } from "./previews/service.ts";
+import { createWriter } from "./previews/writer.ts";
 import { AVATAR_MAX_BYTES } from "./profile.ts";
 
 export type AppOptions = {
@@ -32,12 +35,14 @@ export type AppOptions = {
   peer?: (c: C) => string | undefined;
   /** Relay ping and timeout intervals (tests use short ones). */
   relayTiming?: RelayTiming;
+  /** Game previews (docs/game-previews.md). Defaults to the real service, off without ANTHROPIC_API_KEY. */
+  previews?: Previews;
 };
 
 /** Routes that use a bearer token or no credentials: open to every origin (Tizen and other web clients). */
 export const OPEN_CORS_PATHS = [
   "/auth/key", "/auth/health", "/api/health", "/api/password", "/api/token",
-  "/api/device/start", "/api/device/poll", "/api/refresh", "/api/signout", "/api/remote/key",
+  "/api/device/start", "/api/device/poll", "/api/refresh", "/api/signout", "/api/remote/key", "/api/previews",
 ];
 
 const socketPeer = (c: C) => {
@@ -113,6 +118,14 @@ export function createApp(opts: AppOptions) {
   registerProfile(app, ctx);
   registerPages(app, ctx);
   registerRemote(app, ctx);
+  const previews = opts.previews ?? createPreviews({
+    db: opts.store.db, log: ctx.log, now,
+    writer: createWriter(opts.config.anthropicApiKey),
+    playlistUrl: `${opts.config.htvBaseUrl}/${opts.config.htvSecret}/playlist.m3u`,
+    dailyLimit: opts.config.previewsDailyLimit,
+    monthlyBudget: opts.config.previewsMonthlyBudget,
+  });
+  registerPreviews(app, ctx, previews);
 
   app.notFound((c) => err(c, 404, "Not found."));
   app.onError((e, c) => {
@@ -120,6 +133,6 @@ export function createApp(opts: AppOptions) {
     return err(c, 500, "Something went wrong. Try again.");
   });
 
-  return Object.assign(app, { ctx, relay: createRelay(ctx, opts.relayTiming) });
+  return Object.assign(app, { ctx, previews, relay: createRelay(ctx, opts.relayTiming) });
 }
 

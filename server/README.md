@@ -31,6 +31,7 @@ The contract is [`../docs/pi-auth-service.md`](../docs/pi-auth-service.md); this
 | `src/store.ts` | Schema and every query: users, passkeys, devices, setup links, handoff codes, TV codes, challenges |
 | `src/admin.ts` | Admin CLI |
 | `src/mail.ts` | Resend mailer and the code and invite emails |
+| `src/previews/` | Game previews ([`../docs/game-previews.md`](../docs/game-previews.md)): NHL facts (`nhl.ts`), the model writer (`writer.ts`), the cache and 10-minute sweep (`service.ts`); `GET /api/previews` in `src/routes/previews.ts` |
 | `src/htvusers.ts` | `user:hash` list import (`HTV_USERS` and the v1 list) |
 | `src/passwords.ts`, `ratelimit.ts`, `net.ts`, `crypto.ts`, `devices.ts`, `log.ts`, `config.ts` | Helpers |
 | `test/` | `node --test` suites; they run the app in memory with a fake clock. `test/authenticator.ts` is a software passkey |
@@ -53,7 +54,8 @@ and commit `src/pages/generated.ts` (a test fails until you do). To try passkeys
 Env (all in the contract): `HTV_SECRET` (required), `HTV_BASE_URL`, `PUBLIC_ORIGIN`, `RP_ID`,
 `KEY_DB`, `PORT`, `TRUST_PROXY`, `ALLOWED_RETURN_ORIGINS`, `APPLE_APP_IDS`, `ANDROID_PACKAGE`,
 `ANDROID_CERT_SHA256`, `HTV_USERS`, `RESEND_API_KEY` (empty turns email off), `MAIL_FROM`
-(default `Watchy <noreply@notifications.zuxi.me>`). During the move to watchy.zuxi.me: `LEGACY_ORIGIN`
+(default `Watchy <noreply@notifications.zuxi.me>`), `ANTHROPIC_API_KEY` (game previews; empty turns
+them off), `PREVIEWS_MONTHLY_BUDGET_USD` (default 10), `PREVIEWS_DAILY_LIMIT` (default 150). During the move to watchy.zuxi.me: `LEGACY_ORIGIN`
 and `LEGACY_RP_ID` (see the contract → Moving to watchy.zuxi.me).
 
 ## Admin CLI
@@ -73,6 +75,7 @@ docker exec -it key node src/admin.ts <command>
 | `allow <email>` / `disallow <email>` / `allowlist` | Manage who can sign up (also on `/admin`) |
 | `devices <user>` | Lists a user's devices, signed out ones included |
 | `revoke <device-id>` | Signs out one device |
+| `previews-cost` | Game preview spend per day (last 14 days) and this month |
 | `import-htv-users [--file <path>]` | Imports `HTV_USERS` and, with `--file`, the v1 user list (`user:hash`, one per line or comma-separated). Users whose hash isn't bcrypt get a setup link |
 
 ## Deploy
@@ -102,7 +105,7 @@ location /api/remote/ws {
 
 - Never log the secret, passwords, tokens, device codes, handoff codes, setup links,
   challenges or request bodies. Log events only (`auth.ok`, `auth.fail`, `auth.legacy`,
-  `auth.passkey_clone`, `device.revoked`, `mail.sent`, `remote.join`, `remote.join_fail`, `remote.leave`, with
+  `auth.passkey_clone`, `device.revoked`, `mail.sent`, `previews.*`, `remote.join`, `remote.join_fail`, `remote.leave`, with
   device ids only). Never log emailed codes or invite links.
 - Tokens and codes are stored as SHA-256, never in plain text.
 - Every response is `Cache-Control: no-store`; every error is `{"error": "…"}`.

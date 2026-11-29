@@ -41,6 +41,9 @@ services:
       # Email (sign-up codes, recovery, invites) through Resend. RESEND_API_KEY comes in through
       # env_file, so it never sits in this file. Empty: email is off.
       MAIL_FROM: ${MAIL_FROM:-Watchy <noreply@notifications.zuxi.me>}
+      # Game previews (docs/game-previews.md). ANTHROPIC_API_KEY comes in through env_file, like
+      # RESEND_API_KEY, so it never sits in this file. Empty: previews are off.
+      PREVIEWS_MONTHLY_BUDGET_USD: ${PREVIEWS_MONTHLY_BUDGET_USD:-10}
       # HTV_USERS (optional) comes in through env_file: user:bcrypt-hash pairs, comma-separated,
       # imported once on first start. In .env every $ in a hash must be written $$. Easier:
       # copy the list into the volume and run
