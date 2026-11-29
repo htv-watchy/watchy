@@ -32,7 +32,7 @@ The contract is [`../docs/pi-auth-service.md`](../docs/pi-auth-service.md); this
 | `src/admin.ts` | Admin CLI |
 | `src/mail.ts` | Resend mailer and the code and invite emails |
 | `src/previews/` | Game previews ([`../docs/game-previews.md`](../docs/game-previews.md)): NHL facts (`nhl.ts`), the model writer (`writer.ts`), the cache and 10-minute sweep (`service.ts`); `GET /api/previews` in `src/routes/previews.ts` |
-| `src/stats/` | NHL stats collector ([`../docs/nhl-stats.md`](../docs/nhl-stats.md)): the feed client (`feed.ts`), boards and categories (`catalog.ts`), the stats database (`db.ts`), pulls and the scheduler (`collector.ts`), the HTML report and CLI commands; admin views in `src/routes/stats.ts` |
+| `src/stats/` | NHL stats collector ([`../docs/nhl-stats.md`](../docs/nhl-stats.md)): the feed client (`feed.ts`), boards and categories (`catalog.ts`), the stats database (`db.ts`), pulls and the scheduler (`collector.ts`), the read-only client views (`read.ts`), the HTML report and CLI commands; `/api/stats/*` (signed in) and admin views in `src/routes/stats.ts` |
 | `src/htvusers.ts` | `user:hash` list import (`HTV_USERS` and the v1 list) |
 | `src/passwords.ts`, `ratelimit.ts`, `net.ts`, `crypto.ts`, `devices.ts`, `log.ts`, `config.ts` | Helpers |
 | `test/` | `node --test` suites; they run the app in memory with a fake clock. `test/authenticator.ts` is a software passkey |

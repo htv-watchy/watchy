@@ -1,11 +1,12 @@
-// Admin-only views of the NHL stats database (docs/nhl-stats.md → Inspecting the data).
-// Signed in as the admin account (cookie or bearer). Read-only, except POST /pull, which starts
-// one manual pull and answers at once.
+// The NHL stats database over HTTP (docs/nhl-stats.md).
+// - /api/stats/*: read-only boards and tables for any signed-in client (bearer or cookie), like /api/previews.
+// - /api/admin/stats/*: admin-only views. Read-only, except POST /pull, which starts one manual pull and answers at once.
 
 import type { Hono } from "hono";
 import { authenticate, err, readJson, type C, type Ctx, type Env } from "../http.ts";
 import { SAFE_NAME } from "../stats/db.ts";
 import type { Stats } from "../stats/service.ts";
+import { createStatsReader } from "../stats/read.ts";
 
 export function registerStats(app: Hono<Env>, ctx: Ctx, stats: Stats) {
   const admin = (c: C) => {
@@ -15,6 +16,38 @@ export function registerStats(app: Hono<Env>, ctx: Ctx, stats: Stats) {
   };
   const iso = (ms: number | null) => (ms ? new Date(ms).toISOString() : null);
   const run = (r: ReturnType<Stats["db"]["runs"]>[number]) => ({ ...r, started_at: iso(r.started_at), finished_at: iso(r.finished_at) });
+
+  const reader = createStatsReader(stats.db);
+  const signedIn = (c: C) => authenticate(c, ctx);
+
+  app.get("/api/stats/leaders", (c) => {
+    const auth = signedIn(c);
+    if (auth instanceof Response) return auth;
+    return c.json(reader.leaders());
+  });
+
+  app.get("/api/stats/team/:abbrev", (c) => {
+    const auth = signedIn(c);
+    if (auth instanceof Response) return auth;
+    const abbrev = (c.req.param("abbrev") ?? "").toUpperCase();
+    if (!/^[A-Z]{2,4}$/.test(abbrev)) return err(c, 400, "Use a team code such as EDM.");
+    return c.json(reader.team(abbrev));
+  });
+
+  app.get("/api/stats/table", (c) => {
+    const auth = signedIn(c);
+    if (auth instanceof Response) return auth;
+    const entity = c.req.query("entity") ?? "skater";
+    if (entity !== "skater" && entity !== "goalie") return err(c, 400, "entity is skater or goalie.");
+    const dir = c.req.query("dir");
+    const team = (c.req.query("team") ?? "").toUpperCase();
+    return c.json(reader.table({
+      entity, sort: c.req.query("sort") || undefined, dir: dir === "asc" || dir === "desc" ? dir : undefined,
+      position: c.req.query("position") || undefined, team: /^[A-Z]{2,4}$/.test(team) ? team : undefined,
+      rookies: c.req.query("rookies") === "1" || c.req.query("rookies") === "true", q: (c.req.query("q") ?? "").slice(0, 40) || undefined,
+      limit: Number(c.req.query("limit")) || undefined, offset: Number(c.req.query("offset")) || undefined,
+    }));
+  });
 
   app.get("/api/admin/stats", (c) => {
     const auth = admin(c);

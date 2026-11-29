@@ -119,7 +119,7 @@ must pass it through (Caddy does by default).
 - **Reverse proxy on watchy.zuxi.me** sends these to `http://key:8790`, and everything else to
   the website: `/auth/key`, `/auth/health`, `/api/health`, `/api/me`, `/api/me/*`, `/api/authorize`,
   `/api/setup`, `/api/password*`, `/api/passkey*`, `/api/token`, `/api/refresh`,
-  `/api/signout`, `/api/device*`, `/api/email/*`, `/api/admin/*`, `/api/previews`, `/api/remote/*` (WebSocket
+  `/api/signout`, `/api/device*`, `/api/email/*`, `/api/admin/*`, `/api/previews`, `/api/stats/*`, `/api/remote/*` (WebSocket
   upgrades on `/api/remote/ws`) and `/.well-known/{apple-app-site-association,assetlinks.json,webauthn}`.
   `key.zuxi.me` keeps going to `http://key:8790` for all paths until it is retired.
 - **Two RP IDs.** New passkeys are made for the RP ID of the host serving the ceremony

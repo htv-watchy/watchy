@@ -9,6 +9,7 @@ import { USER_AGENT, createFeed, type Fetch } from "../src/stats/feed.ts";
 import { statsReport } from "../src/stats/report.ts";
 import { createStats } from "../src/stats/service.ts";
 import { runStatsAdmin } from "../src/stats/admin.ts";
+import { createStatsReader } from "../src/stats/read.ts";
 import { setup, appDevice } from "./helpers.ts";
 
 const SEASON = 20262027;
@@ -316,4 +317,73 @@ test("reports with several rows per team keep them all (days between games), and
   h.db.db.prepare(`INSERT INTO team_daysbetweengames_season (_key, _season, _game_type, _hash, _first_seen, _updated_at, _run_id) VALUES (?, ?, 2, 'x', 0, 0, 0)`).run(`22:${SEASON}:2`, SEASON);
   await h.collector.pull({ trigger: "manual", season: true });
   assert.equal(h.db.rowsOf("team_daysbetweengames_season", { limit: 100 }).length, 6);
+});
+
+test("client API: leader boards, a team's ranks and the full table come from the stored pull", async () => {
+  const h = harness({ skaters: 12 }, "leaders,skater.summary,goalie.summary");
+  await h.collector.pull({ trigger: "manual", leaders: true, season: true });
+  const read = createStatsReader(h.db);
+
+  const lead = read.leaders();
+  assert.equal(lead.season, SEASON);
+  assert.equal(lead.game_type, 2);
+  assert.deepEqual(lead.boards.map((b) => b.id).slice(0, 5), ["leaders.skaters.points", "leaders.skaters.goals", "leaders.skaters.assists", "leaders.skaters.plusminus", "leaders.defense.points"]);
+  const pts = lead.boards[0]!;
+  assert.equal(pts.label, "Points");
+  assert.equal(pts.abbrev, "PTS");
+  assert.equal(pts.entries[0]!.last_name, "McDavid");
+  assert.equal(pts.entries[0]!.first_name, "P");
+  assert.equal(pts.entries[0]!.headshot_url, "https://assets.nhle.com/mugs/nhl/20262027/EDM/8478402.png");
+  assert.deepEqual(pts.entries.map((e) => e.rank), ["1", "2", "T3", "T3"]);
+  // Boards built from the summary report fill first names from the season table.
+  const pm = lead.boards.find((b) => b.id === "leaders.skaters.plusminus")!;
+  assert.equal(pm.entries[0]!.full_name, "Player 0");
+  assert.equal(pm.entries[0]!.team_abbrev, "EDM");
+
+  // In the top 10: the board's own rank. TOR's "Tied" is T3 on the stored board.
+  assert.equal(read.team("TOR").boards.find((b) => b.id === "leaders.skaters.points")!.entry!.rank, "T3");
+  // Not on the stored board: ranked from the season table, ties shared (99 points, like Player 1).
+  h.db.upsertReport("skater_summary_season", "skater", "summary", "season", [{ key: `999:${SEASON}:2`, season: SEASON, gameType: 2, headshot: null, logo: null,
+    row: { playerId: 999, skaterFullName: "Sea Guy", lastName: "Guy", teamAbbrevs: "SEA", positionCode: "C", points: 99, gamesPlayed: 20 } }], 1);
+  const sea = read.team("SEA").boards.find((b) => b.id === "leaders.skaters.points")!.entry!;
+  assert.equal(sea.player_id, 999);
+  assert.equal(sea.rank, "T2");
+  assert.equal(sea.first_name, "Sea");
+  assert.equal(sea.headshot_url, "https://assets.nhle.com/mugs/nhl/20262027/SEA/999.png");
+  const edm = read.team("EDM");
+  assert.equal(edm.boards.find((b) => b.id === "leaders.skaters.points")!.entry!.last_name, "McDavid");
+  // Goalies below the games minimum aren't ranked on rate boards; the fake goalies have 20 GP (minimum 8).
+  assert.ok(edm.boards.find((b) => b.id === "leaders.goalies.savepct")!.entry);
+  assert.equal(read.team("SJS").boards.find((b) => b.id === "leaders.skaters.points")!.entry, null);
+
+  const t = read.table({ entity: "skater" });
+  assert.equal(t.sort, "pts");
+  assert.equal(t.dir, "desc");
+  assert.equal(t.total, 13);
+  assert.equal(t.rows[0]!.stats.pts, 100);
+  assert.equal(t.rows[0]!.rank, "1");
+  assert.equal(t.rows[0]!.team_abbrev, "EDM");
+  assert.equal(t.rookies_available, true);
+  const asc = read.table({ entity: "skater", sort: "pm", dir: "asc", team: "TOR", limit: 2 });
+  assert.equal(asc.total, 6);
+  assert.equal(asc.rows.length, 2);
+  assert.equal(asc.rows[0]!.stats.pm, -6);
+  assert.equal(read.table({ entity: "skater", q: "player 1" }).total, 3); // 1, 10, 11
+  assert.equal(read.table({ entity: "skater", position: "D" }).total, 0);
+  assert.equal(read.table({ entity: "goalie" }).sort, "w");
+  assert.equal(read.table({ entity: "goalie", sort: "gaa" }).dir, "asc");
+});
+
+test("client API: any signed-in device can read /api/stats, signed-out callers get 401", async () => {
+  const s = setup();
+  s.addUser("bob", "correct horse battery");
+  const token = ((await (await s.req("POST", "/api/password", { body: { username: "bob", password: "correct horse battery", device: appDevice } })).json()) as { token: string }).token;
+  for (const path of ["/api/stats/leaders", "/api/stats/team/EDM", "/api/stats/table?entity=skater"]) {
+    assert.equal((await s.req("GET", path)).status, 401, path);
+    assert.equal((await s.req("GET", path, { token })).status, 200, path);
+  }
+  assert.equal((await s.req("GET", "/api/stats/team/edmonton", { token })).status, 400);
+  assert.equal((await s.req("GET", "/api/stats/table?entity=team", { token })).status, 400);
+  const empty = (await (await s.req("GET", "/api/stats/leaders", { token })).json()) as { boards: unknown[] };
+  assert.deepEqual(empty.boards, []);
 });

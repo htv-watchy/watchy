@@ -244,6 +244,38 @@ export function createCollector(o: { db: StatsDb; feed: Feed; log: Logger; categ
     return { ...counts, expected: total, pages, pages_unchanged: unchangedPages };
   }
 
+  /**
+   * The season's rookies (player ids), for the rookie filter and the rookie boards' team ranks. The
+   * summary report takes nhl.com's rookie filter; it is tried as `'1'` (the site's tables) and then `'Y'`
+   * (the leaders feed). Stored in stats_meta as `rookies_<season>_<gameType>`.
+   */
+  async function pullRookies(s: Season, cayenne: string): Promise<ItemResult> {
+    let last: unknown;
+    for (const flag of ["'1'", "'Y'"]) {
+      const ids: number[] = [];
+      let total = 0;
+      let pages = 0;
+      try {
+        for (let start = 0; ; start += PAGE) {
+          const res = await feed.get<Raw>(reportUrl({ entity: "skater", report: "summary", game: false, cayenne: `${cayenne} and isRookie=${flag}`, start }));
+          pages++;
+          total = Number(res.total) || 0;
+          const data = res.data ?? [];
+          ids.push(...data.map((r) => Number(r.playerId)).filter((x) => x > 0));
+          if (!data.length || start + PAGE >= total || pages >= 20) break;
+        }
+      } catch (e) {
+        last = e;
+        continue;
+      }
+      if (!ids.length) continue;
+      db.setMeta(`rookies_${s.season}_${s.gameType}`, JSON.stringify([...new Set(ids)]));
+      db.endpoint({ name: "rookies", kind: "report", url: reportUrl({ entity: "skater", report: "summary", game: false, cayenne: `${cayenne} and isRookie=${flag}`, start: 0 }), pages, rows: ids.length, status: "ok", ms: 0 });
+      return { rows: ids.length, new_rows: 0, changed_rows: 0, unchanged_rows: ids.length, expected: total, pages };
+    }
+    throw last instanceof Error ? last : new Error("no_rookies");
+  }
+
   async function pullOnce(scope: PullScope) {
     const g = scope.games;
     const label = [scope.leaders && "leaders", scope.season && (scope.teams?.length ? `season (${scope.teams.join(" ")})` : "season"),
@@ -288,6 +320,7 @@ export function createCollector(o: { db: StatsDb; feed: Feed; log: Logger; categ
         for (const r of reports.filter((x) => !partial || x.report !== "bios")) {
           await item(`${r.entity}_${r.report.toLowerCase()}_season`, () => pullReport(r.entity, r.report, "season", cay, s, runId, tm, partial));
         }
+        if (!partial && categories.enabled("skater.summary")) await item("rookies", () => pullRookies(s, cay));
       }
       if (g && categories.games()) {
         const cay = "gameIds" in g ? `gameId in (${g.gameIds.join(",")})` : `gameTypeId=${s.gameType} and gameDate>="${g.from}" and gameDate<="${g.to}"`;
