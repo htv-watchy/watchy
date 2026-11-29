@@ -11,11 +11,11 @@ void main() {
   late List<Programme> programmes;
 
   setUpAll(() {
-    channels = parseM3U(File('../tests/fixtures/playlist.m3u').readAsStringSync());
+    channels = parseM3U(File('test/fixtures/playlist.m3u').readAsStringSync());
     // Shift the fixture guide so 2026-10-23T02:00Z is "now".
     final shift = DateTime.now().difference(DateTime.utc(2026, 10, 23, 2));
     programmes = [
-      for (final p in parseXmltv(File('../tests/fixtures/guide.xml').readAsStringSync()))
+      for (final p in parseXmltv(File('test/fixtures/guide.xml').readAsStringSync()))
         Programme(c: p.c, s: p.s.add(shift), e: p.e.add(shift), t: p.t, d: p.d, soon: p.soon),
     ];
   });

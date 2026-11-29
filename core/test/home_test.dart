@@ -306,7 +306,7 @@ void main() {
   });
 
   test('fixture playlist builds a named game', () {
-    final channels = parseM3U(File('../tests/fixtures/playlist.m3u').readAsStringSync());
+    final channels = parseM3U(File('test/fixtures/playlist.m3u').readAsStringSync());
     expect(gameName(buildGames(channels, const []).first), 'CAR @ EDM');
   });
 

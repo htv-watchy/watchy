@@ -1,0 +1,16 @@
+# Flutter/Dart
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+build/
+coverage/
+pubspec_overrides.yaml
+*.iml
+.idea/
+.DS_Store
+
+# Golden test failures
+test/failures/

@@ -1,5 +1,5 @@
 // Stats page (Direction B "Spotlight board"): parsers, formats and the view at desktop, tablet and
-// phone widths against the fixtures in ../tests/fixtures/stats_*.json (shape of watchy PR #21).
+// phone widths against the fixtures in test/fixtures/stats_*.json (shape of watchy PR #21).
 // Screenshots: flutter test --run-skipped --update-goldens test/stats_test.dart
 import 'dart:convert';
 import 'dart:io';
@@ -17,7 +17,7 @@ import 'package:watchy_core/ui.dart';
 
 Finder _rich(String s) => find.text(s, findRichText: true);
 
-String _fixture(String name) => File('../tests/fixtures/$name').readAsStringSync();
+String _fixture(String name) => File('test/fixtures/$name').readAsStringSync();
 
 Future<void> _font(String family, List<String> files) async {
   final l = FontLoader(family);
