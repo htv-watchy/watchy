@@ -6,11 +6,8 @@ import 'nav.dart';
 import 'streams.dart';
 import 'ui.dart';
 
-/// "Oilers at Canucks" from the team codes, else the playlist's game name ("CAR @ EDM").
-String gameName(Game g) {
-  final a = teamName(g.away), h = teamName(g.home);
-  return a != null && h != null ? '$a at $h' : g.title;
-}
+/// "EDM @ VAN" for Home cards, hero and rails (see [matchupName]).
+String gameName(Game g) => matchupName(g.away, g.home, g.title);
 
 /// How far into a live game we are, 0 to 1; null when the game isn't live or has no times.
 double? gameProgress(Game g, DateTime now) {

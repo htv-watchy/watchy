@@ -44,3 +44,13 @@ const teamNames = {
   'WPG': 'Jets', 'WSH': 'Capitals',
 };
 String? teamName(String? c) => c == null ? null : teamNames[c];
+
+/// One name per game (shared naming rule, all apps):
+/// - short: three-letter codes, "EDM @ SEA". Home everywhere, and every phone screen.
+/// - long: team nicknames, "Oilers @ Kraken". Player header on desktop and tablet.
+/// Falls back to [fallback] (the playlist's game name) when a side isn't a known NHL team.
+String matchupName(String? away, String? home, String fallback, {bool long = false}) {
+  final a = teamName(away), h = teamName(home);
+  if (a == null || h == null) return fallback;
+  return long ? '$a @ $h' : '$away @ $home';
+}

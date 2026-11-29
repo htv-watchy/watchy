@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'api.dart';
+import 'assets.dart';
 import 'desktop.dart';
 import 'desktop_menu.dart';
 import 'models.dart';
@@ -393,7 +394,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           const LiveBadge(true),
                           const SizedBox(height: 8),
-                          Text(_ch.game, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.type.title3.copyWith(color: d.text)),
+                          Text(matchupName(_ch.away, _ch.home, _ch.game, long: true), maxLines: 1, overflow: TextOverflow.ellipsis, style: context.type.title3.copyWith(color: d.text)),
                           const SizedBox(height: 4),
                           Text(_errorText ?? '${_ch.provider}${widget.queue.length > 1 ? '  ·  ${_i + 1}/${widget.queue.length}  ·  ↑↓ change stream' : ''}',
                               style: context.type.body.copyWith(color: _error != null ? d.error : d.text)),

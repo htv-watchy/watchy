@@ -172,11 +172,7 @@ class DesktopHero extends StatelessWidget {
     // Website scrim stops are in px from the left edge: 0, 520, 860, 1120.
     double at(double px) => (px / width).clamp(0.0, 1.0);
 
-    final top = Row(children: [
-      HeroTag(g),
-      const SizedBox(width: 12),
-      Flexible(child: Text(g.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.matchupS.copyWith(color: c.text))),
-    ]);
+    final top = Row(children: [HeroTag(g)]);
 
     final main = Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
       Semantics(header: true, child: Text(gameName(g), maxLines: 2, overflow: TextOverflow.ellipsis, style: t.display.copyWith(color: c.text, height: 1.15, letterSpacing: -.44))),
@@ -527,7 +523,7 @@ class _GameCardState extends State<GameCard> {
                           right: 16,
                           bottom: 14,
                           child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-                            Expanded(child: Text(g.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.matchup.copyWith(color: c.text, height: 1.15, shadows: textShadow))),
+                            Expanded(child: Text(gameName(g), maxLines: 1, overflow: TextOverflow.ellipsis, style: t.matchup.copyWith(color: c.text, height: 1.15, shadows: textShadow))),
                             const SizedBox(width: 12),
                             Text(streamCount(g.feeds.length), style: t.caption.copyWith(color: c.text, shadows: textShadow)),
                           ]),

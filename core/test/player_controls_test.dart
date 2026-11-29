@@ -9,7 +9,7 @@ const _s = Duration(seconds: 1);
 Channel _ch(String id, String provider) => Channel(
     id: id,
     name: provider,
-    game: 'Oilers at Canucks',
+    game: 'EDM @ VAN',
     provider: provider,
     url: 'https://x/k/ch_$id/index.m3u8',
     away: 'Oilers',
@@ -64,8 +64,10 @@ void main() {
         bool ready = true,
         bool playing = true,
         Duration pos = Duration.zero,
-        Duration dur = Duration.zero}) async {
-      t.view.physicalSize = const Size(844, 390);
+        Duration dur = Duration.zero,
+        Size size = const Size(844, 390),
+        Channel? channel}) async {
+      t.view.physicalSize = size;
       t.view.devicePixelRatio = 1;
       addTearDown(t.view.reset);
       await t.pumpWidget(MaterialApp(
@@ -73,7 +75,7 @@ void main() {
         home: Scaffold(
           body: AlwaysDark(
             child: PhonePlayerControls(
-              channel: feeds[0],
+              channel: channel ?? feeds[0],
               index: 0,
               count: 3,
               feeds: feeds,
@@ -99,9 +101,23 @@ void main() {
 
     testWidgets('shows title, provider and position in the queue', (t) async {
       await pump(t);
-      expect(find.text('Oilers at Canucks'), findsOneWidget);
+      expect(find.text('EDM @ VAN'), findsOneWidget);
       expect(find.text('Sportsnet Canucks  ·  1/3'), findsOneWidget);
       expect(find.text('LIVE'), findsNWidgets(2)); // badge + live edge
+    });
+
+    const coded = Channel(id: '9', name: 'SN', game: 'EDM @ VAN', provider: 'SN', url: 'https://x/k/ch_9/index.m3u8', away: 'EDM', home: 'VAN');
+
+    testWidgets('a phone keeps the three-letter name in the title', (t) async {
+      await pump(t, channel: coded);
+      expect(find.text('EDM @ VAN'), findsOneWidget);
+      expect(find.text('Oilers @ Canucks'), findsNothing);
+    });
+
+    testWidgets('a tablet shows team nicknames in the title', (t) async {
+      await pump(t, size: const Size(1194, 834), channel: coded);
+      expect(find.text('Oilers @ Canucks'), findsOneWidget);
+      expect(find.text('EDM @ VAN'), findsNothing);
     });
 
     testWidgets('buttons report back', (t) async {

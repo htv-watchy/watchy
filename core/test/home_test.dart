@@ -21,8 +21,8 @@ Game game(String title, List<Channel> feeds, {bool live = true, DateTime? start,
 void main() {
   final now = DateTime(2026, 11, 28, 19, 30);
 
-  test('game name uses team nicknames, else the playlist name', () {
-    expect(gameName(game('EDM @ VAN', [ch('1', 'EDM @ VAN', 'SN')])), 'Oilers at Canucks');
+  test('game name uses team codes, else the playlist name', () {
+    expect(gameName(game('EDM @ VAN', [ch('1', 'EDM @ VAN', 'SN')])), 'EDM @ VAN');
     expect(gameName(game('Main event', [ch('1', 'Main event', 'SN')])), 'Main event');
   });
 
@@ -113,7 +113,7 @@ void main() {
       expect(t.getRect(find.text('Bruins')).top, lessThan(t.getRect(find.text('Live now').last).top));
       await t.drag(scroll, const Offset(0, 3000));
       await t.pumpAndSettle();
-      expect(find.descendant(of: find.byType(PageView), matching: find.text('Rangers at Bruins')), findsOneWidget);
+      expect(find.descendant(of: find.byType(PageView), matching: find.text('NYR @ BOS')), findsOneWidget);
     });
 
     testWidgets('hero Watch plays the first broadcast', (t) async {
@@ -164,7 +164,7 @@ void main() {
         await t.pump();
         expect(t.takeException(), isNull);
         expect(find.byType(TouchHome), findsOneWidget);
-        final title = t.getRect(find.text('Canadiens at Golden Knights').first);
+        final title = t.getRect(find.text('MTL @ VGK').first);
         expect(title.left, greaterThanOrEqualTo(0));
         expect(title.right, lessThanOrEqualTo(w));
         expect(title.height, lessThanOrEqualTo(90)); // at most two 28 px lines, not a letter per line
@@ -179,7 +179,7 @@ void main() {
       final art = t.getRect(find.descendant(of: find.byType(PageView), matching: find.byType(AspectRatio)).first);
       expect(art.top, card.top);
       expect(art.width / art.height, closeTo(16 / 9, .01));
-      expect(t.getRect(find.descendant(of: find.byType(PageView), matching: find.text('Oilers at Canucks'))).top, greaterThan(art.bottom));
+      expect(t.getRect(find.descendant(of: find.byType(PageView), matching: find.text('EDM @ VAN'))).top, greaterThan(art.bottom));
       expect(t.getRect(find.widgetWithText(FilledButton, 'Watch')).top, greaterThan(art.bottom));
     });
 
@@ -193,7 +193,7 @@ void main() {
       expect(find.byType(DesktopHome), findsOneWidget);
       expect(find.byType(DesktopHero), findsOneWidget);
       // The live game leads the hero; Live now, then Starting soon.
-      expect(find.descendant(of: find.byType(DesktopHero), matching: find.text('Oilers at Canucks')), findsOneWidget);
+      expect(find.descendant(of: find.byType(DesktopHero), matching: find.text('EDM @ VAN')), findsOneWidget);
       expect(find.text('Live now'), findsOneWidget);
       expect(find.text('Starting soon'), findsOneWidget);
       expect(t.getRect(find.text('Live now')).top, lessThan(t.getRect(find.text('Starting soon')).top));
@@ -230,7 +230,7 @@ void main() {
 
     testWidgets('favourite team: its row comes first and its game leads the hero', (t) async {
       await pump(t, team: 'EDM');
-      expect(inHero('Oilers at Kraken'), findsOneWidget);
+      expect(inHero('EDM @ SEA'), findsOneWidget);
       final team = t.getRect(find.text('Oilers')).top;
       expect(team, lessThan(t.getRect(find.text('Live now')).top));
     });
@@ -238,7 +238,7 @@ void main() {
     testWidgets('no favourite: no team row, the first live game leads', (t) async {
       await pump(t);
       expect(find.text('Oilers'), findsNothing);
-      expect(inHero('Sharks at Avalanche'), findsOneWidget);
+      expect(inHero('SJS @ COL'), findsOneWidget);
     });
 
     testWidgets('hero: badge and matchup, times and streams, Watch live and a chip per stream', (t) async {
@@ -265,13 +265,13 @@ void main() {
       await t.pumpAndSettle();
       await mouse.moveTo(t.getCenter(card));
       await t.pumpAndSettle();
-      expect(inHero('Ducks at Kings'), findsOneWidget);
+      expect(inHero('ANA @ LAK'), findsOneWidget);
       await mouse.moveTo(const Offset(1430, 890));
       await t.pump(const Duration(milliseconds: 200));
-      expect(inHero('Ducks at Kings'), findsOneWidget); // waits before resetting, so moving between cards doesn't flicker
+      expect(inHero('ANA @ LAK'), findsOneWidget); // waits before resetting, so moving between cards doesn't flicker
       await t.pump(const Duration(milliseconds: 400));
       await t.pumpAndSettle();
-      expect(inHero('Sharks at Avalanche'), findsOneWidget);
+      expect(inHero('SJS @ COL'), findsOneWidget);
     });
 
     testWidgets('clicking a card features it', (t) async {
@@ -281,7 +281,7 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(card);
       await t.pumpAndSettle();
-      expect(inHero('Rangers at Bruins'), findsOneWidget);
+      expect(inHero('NYR @ BOS'), findsOneWidget);
       expect(find.text('Watch'), findsOneWidget); // not live yet
     });
 
@@ -294,6 +294,6 @@ void main() {
 
   test('fixture playlist builds a named game', () {
     final channels = parseM3U(File('../tests/fixtures/playlist.m3u').readAsStringSync());
-    expect(gameName(buildGames(channels, const []).first), 'Hurricanes at Oilers');
+    expect(gameName(buildGames(channels, const []).first), 'CAR @ EDM');
   });
 }

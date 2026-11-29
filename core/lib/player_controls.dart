@@ -1,5 +1,6 @@
 import 'dart:io' show Platform;
 import 'package:flutter/material.dart';
+import 'assets.dart';
 import 'icons.dart';
 import 'models.dart';
 import 'streams.dart';
@@ -122,7 +123,8 @@ class PhonePlayerControls extends StatelessWidget {
                     const SizedBox(height: 2),
                     const LiveBadge(true),
                     const SizedBox(height: 4),
-                    Text(channel.game,
+                    Text(matchupName(channel.away, channel.home, channel.game,
+                            long: MediaQuery.sizeOf(context).shortestSide >= 600),
                         style: context.type.title3.copyWith(color: c.text),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis),
