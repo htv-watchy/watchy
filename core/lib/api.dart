@@ -3,6 +3,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'auth.dart';
 import 'models.dart';
+import 'remote_key.dart' show RemoteKeys;
 
 export 'auth.dart' show ApiException, AuthException, AuthCancelled, PendingDevice;
 
@@ -45,6 +46,7 @@ class Api {
     for (final k in ['secret', 'playlist', 'guide', 'password']) { await prefs.remove(k); }
     await secrets.delete(_token);
     await secrets.delete(_legacy);
+    await secrets.delete(RemoteKeys.storeKey);
     if (t != null) await auth.signOut(t);
   }
 
