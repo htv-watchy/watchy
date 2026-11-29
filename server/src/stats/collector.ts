@@ -17,6 +17,8 @@ export const AFTER_FINAL_MS = 20 * 60 * 1000;
 const MAX_GAME_ATTEMPTS = 4;
 /** After this many items in a row fail, the rest of the run is skipped (the feed is down). */
 const MAX_FAILS_IN_A_ROW = 3;
+/** Fields added to a row's key for reports that have more than one row per player or team. */
+export const KEY_EXTRAS: Record<string, string[]> = { "team.daysbetweengames": ["daysRest"] };
 
 export type Season = { season: number; gameType: number; goalieMinGames: number; goalieMinPlayoffMinutes: number };
 
@@ -165,9 +167,12 @@ export function createCollector(o: { db: StatsDb; feed: Feed; log: Logger; categ
       if (!data.length || start + PAGE >= total || pages >= 100) break;
     }
     const id = idField(entity);
+    // Reports with more than one row per team or player (team days between games: one row per days-rest bucket).
+    const extra = KEY_EXTRAS[`${entity}.${report}`] ?? [];
+    const part = (row: Row) => extra.map((f) => `:${row[f]}`).join("");
     const keyed = all.map((row) => {
       const rowSeason = level === "season" ? s.season : seasonOfGame(row.gameId) ?? s.season;
-      const key = level === "season" ? `${row[id]}:${s.season}:${s.gameType}` : `${row[id]}:${row.gameId}`;
+      const key = (level === "season" ? `${row[id]}:${s.season}:${s.gameType}` : `${row[id]}:${row.gameId}`) + part(row);
       const team = entity === "team" ? tm.get(Number(row.teamId)) ?? null
         : ((row.teamAbbrev as string) ?? lastTeam(row.teamAbbrevs) ?? (row.currentTeamAbbrev as string) ?? null);
       return {
@@ -177,7 +182,12 @@ export function createCollector(o: { db: StatsDb; feed: Feed; log: Logger; categ
       };
     });
     const name = `${entity}_${report.toLowerCase()}_${level}`;
+    const dupes = keyed.length - new Set(keyed.map((k) => k.key)).size;
+    if (dupes) log("stats.duplicate_keys", { table: name, duplicates: dupes }, "warn");
     const counts = db.upsertReport(name, entity, report, level, keyed, runId);
+    if (dupes) throw new Error(`duplicate_keys_${dupes}`);
+    // Rows keyed before a table had key extras (one row per team) are replaced by the new keys.
+    if (extra.length && level === "season" && keyed.length) db.pruneSeason(name, s.season, s.gameType, keyed.map((k) => k.key));
     return { ...counts, expected: total, pages };
   }
 

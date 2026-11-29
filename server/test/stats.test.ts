@@ -54,6 +54,7 @@ function fakeNhl(o: { skaters?: number; bump?: boolean; fail?: (url: string) => 
       for (let i = start; i < Math.min(total, start + limit); i++) {
         const base = entity === "team" ? { teamId: i === 0 ? 22 : 10, teamFullName: i === 0 ? "Edmonton Oilers" : "Toronto Maple Leafs" }
           : { playerId: 8470000 + i, [entity === "skater" ? "skaterFullName" : "goalieFullName"]: `Player ${i}`, teamAbbrevs: i % 2 ? "TOR" : "NJD,EDM", positionCode: entity === "goalie" ? "G" : "C" };
+        if (u.pathname.endsWith("/daysbetweengames")) { for (const daysRest of [0, 1, 2]) rows.push({ ...base, seasonId: SEASON, daysRest, wins: daysRest }); continue; }
         rows.push({ ...base, ...(isGame ? { gameId: 2026020411, gameDate: "2026-11-27" } : { seasonId: SEASON }),
           gamesPlayed: 20, points: 100 - i + (o.bump && i === 3 ? 1 : 0), wins: 10 - i, plusMinus: 5 - i, savePct: 0.915 });
       }
@@ -263,4 +264,19 @@ test("stats-sql is read-only", async () => {
   const io = { out: (s: string) => void out.push(s), err: (s: string) => void errs.push(s) };
   assert.equal(await runStatsAdmin(["stats-sql", "DELETE FROM leaders"], loadConfig({ STATS_DB: ":memory:" }), io), 1);
   assert.match(errs[0]!, /Only SELECT/);
+});
+
+test("reports with several rows per team keep them all (days between games), and duplicate keys fail the table", async () => {
+  const h = harness({}, "team.daysbetweengames,team.summary");
+  const run = await h.collector.pull({ trigger: "manual", season: true });
+  const item = h.db.runItems(run.id).find((i) => i.name === "team_daysbetweengames_season")!;
+  assert.equal(item.rows, 6);
+  assert.equal(item.new_rows, 6);
+  assert.equal(item.changed_rows, 0);
+  assert.equal(item.error, null);
+  assert.ok(h.db.rowsOf("team_daysbetweengames_season").some((r) => r._key === `22:${SEASON}:2:1`));
+  // A row stored under the old key (no days-rest part) is removed on the next pull.
+  h.db.db.prepare(`INSERT INTO team_daysbetweengames_season (_key, _season, _game_type, _hash, _first_seen, _updated_at, _run_id) VALUES (?, ?, 2, 'x', 0, 0, 0)`).run(`22:${SEASON}:2`, SEASON);
+  await h.collector.pull({ trigger: "manual", season: true });
+  assert.equal(h.db.rowsOf("team_daysbetweengames_season", { limit: 100 }).length, 6);
 });

@@ -207,9 +207,20 @@ export function openStatsDb(path: string, now: () => number = Date.now) {
     return counts;
   }
 
+  /** Deletes a season's rows of one table whose key is not in `keep`. */
+  function pruneSeason(name: string, season: number, gameType: number, keep: string[]) {
+    if (!SAFE_NAME.test(name)) throw new Error("bad_table_name");
+    const keepSet = new Set(keep);
+    const del = db.prepare(`DELETE FROM ${quote(name)} WHERE _key = ?`);
+    for (const r of db.prepare(`SELECT _key FROM ${quote(name)} WHERE _season = ? AND _game_type = ?`).all(season, gameType) as { _key: string }[]) {
+      if (!keepSet.has(r._key)) del.run(r._key);
+    }
+  }
+
   return {
     db,
     upsertReport,
+    pruneSeason,
     replaceBoard,
     startRun(trigger: string, scope: string): number {
       return Number(db.prepare("INSERT INTO stats_runs (trigger, scope, started_at) VALUES (?, ?, ?)").run(trigger, scope, now()).lastInsertRowid);
