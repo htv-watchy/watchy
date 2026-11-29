@@ -32,6 +32,7 @@ The contract is [`../docs/pi-auth-service.md`](../docs/pi-auth-service.md); this
 | `src/admin.ts` | Admin CLI |
 | `src/mail.ts` | Resend mailer and the code and invite emails |
 | `src/previews/` | Game previews ([`../docs/game-previews.md`](../docs/game-previews.md)): NHL facts (`nhl.ts`), the model writer (`writer.ts`), the cache and 10-minute sweep (`service.ts`); `GET /api/previews` in `src/routes/previews.ts` |
+| `src/stats/` | NHL stats collector ([`../docs/nhl-stats.md`](../docs/nhl-stats.md)): the feed client (`feed.ts`), boards and categories (`catalog.ts`), the stats database (`db.ts`), pulls and the scheduler (`collector.ts`), the HTML report and CLI commands; admin views in `src/routes/stats.ts` |
 | `src/htvusers.ts` | `user:hash` list import (`HTV_USERS` and the v1 list) |
 | `src/passwords.ts`, `ratelimit.ts`, `net.ts`, `crypto.ts`, `devices.ts`, `log.ts`, `config.ts` | Helpers |
 | `test/` | `node --test` suites; they run the app in memory with a fake clock. `test/authenticator.ts` is a software passkey |
@@ -55,7 +56,8 @@ Env (all in the contract): `HTV_SECRET` (required), `HTV_BASE_URL`, `PUBLIC_ORIG
 `KEY_DB`, `PORT`, `TRUST_PROXY`, `ALLOWED_RETURN_ORIGINS`, `APPLE_APP_IDS`, `ANDROID_PACKAGE`,
 `ANDROID_CERT_SHA256`, `HTV_USERS`, `RESEND_API_KEY` (empty turns email off), `MAIL_FROM`
 (default `Watchy <noreply@notifications.zuxi.me>`), `ANTHROPIC_API_KEY` (game previews; empty turns
-them off), `PREVIEWS_MONTHLY_BUDGET_USD` (default 10), `PREVIEWS_DAILY_LIMIT` (default 150). During the move to watchy.zuxi.me: `LEGACY_ORIGIN`
+them off), `PREVIEWS_MONTHLY_BUDGET_USD` (default 10), `PREVIEWS_DAILY_LIMIT` (default 150). NHL stats: `STATS_DB` (default `/data/stats.db`), `STATS_CATEGORIES`,
+`STATS_SCHEDULE` (default off), `STATS_NIGHTLY_HOUR_UTC` (default 10), `STATS_GAP_MS` (default 1500); see [`../docs/nhl-stats.md`](../docs/nhl-stats.md). During the move to watchy.zuxi.me: `LEGACY_ORIGIN`
 and `LEGACY_RP_ID` (see the contract → Moving to watchy.zuxi.me).
 
 ## Admin CLI
@@ -76,6 +78,7 @@ docker exec -it key node src/admin.ts <command>
 | `devices <user>` | Lists a user's devices, signed out ones included |
 | `revoke <device-id>` | Signs out one device |
 | `previews-cost` | Game preview spend per day (last 14 days) and this month |
+| `stats-pull`, `stats-runs`, `stats-run <id>`, `stats-tables`, `stats-leaders`, `stats-categories`, `stats-sql`, `stats-report` | NHL stats: see [`../docs/nhl-stats.md`](../docs/nhl-stats.md) → Inspecting the data |
 | `import-htv-users [--file <path>]` | Imports `HTV_USERS` and, with `--file`, the v1 user list (`user:hash`, one per line or comma-separated). Users whose hash isn't bcrypt get a setup link |
 
 ## Deploy

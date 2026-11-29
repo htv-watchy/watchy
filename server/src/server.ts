@@ -39,6 +39,7 @@ if (!config.resendApiKey) log("mail.off", { reason: "RESEND_API_KEY is not set" 
 
 const app = createApp({ config, store, log });
 const stopPreviews = app.previews.start();
+const stopStats = app.stats.start();
 store.sweep();
 const sweeper = setInterval(() => store.sweep(), 10 * 60 * 1000);
 sweeper.unref();
@@ -53,8 +54,10 @@ server.on("upgrade", app.relay.upgrade);
 const stop = () => {
   app.relay.close();
   stopPreviews();
+  stopStats();
   server.close(() => {
     store.close();
+    app.stats.db.close();
     process.exit(0);
   });
   setTimeout(() => process.exit(0), 5000).unref();

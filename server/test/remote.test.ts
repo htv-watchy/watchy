@@ -15,7 +15,7 @@ const fastTiming = { pingMs: 40, deadMs: 150, joinMs: 150 };
 
 /** A real HTTP server on a free port with the relay attached. */
 async function relayServer(timing = fastTiming) {
-  const config = loadConfig({ HTV_SECRET: SECRET });
+  const config = loadConfig({ HTV_SECRET: SECRET, STATS_DB: ":memory:" });
   const store = openStore(":memory:");
   const lines: string[] = [];
   const log = (event: string, fields: Record<string, unknown> = {}) => void lines.push(JSON.stringify({ event, ...fields }));

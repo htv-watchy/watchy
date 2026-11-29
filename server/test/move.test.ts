@@ -20,7 +20,7 @@ function world() {
   const store = openStore(":memory:");
   const passwords = createPasswords(4);
   const make = (env: Record<string, string>) =>
-    createApp({ config: loadConfig({ HTV_SECRET: SECRET, ...env }), store, passwords, peer: () => "203.0.113.7" });
+    createApp({ config: loadConfig({ HTV_SECRET: SECRET, STATS_DB: ":memory:", ...env }), store, passwords, peer: () => "203.0.113.7" });
   return { store, before: make({}), after: make(MOVED), addUser: (u: string, pw: string) => store.addUser(u, bcrypt.hashSync(pw, 4)) };
 }
 
@@ -147,7 +147,7 @@ test("the old API keeps working on key.zuxi.me for installed apps", async () => 
 test("/.well-known/webauthn lists watchy.zuxi.me; app link files are on both hosts", async () => {
   const store = openStore(":memory:");
   const app = createApp({
-    config: loadConfig({ HTV_SECRET: SECRET, ...MOVED, APPLE_APP_IDS: "Q6VDNMF2TC.tech.fenna.watchy", ANDROID_PACKAGE: "tech.fenna.watchy", ANDROID_CERT_SHA256: "AB".repeat(32).match(/../g)!.join(":") }),
+    config: loadConfig({ HTV_SECRET: SECRET, STATS_DB: ":memory:", ...MOVED, APPLE_APP_IDS: "Q6VDNMF2TC.tech.fenna.watchy", ANDROID_PACKAGE: "tech.fenna.watchy", ANDROID_CERT_SHA256: "AB".repeat(32).match(/../g)!.join(":") }),
     store, passwords: createPasswords(4),
   });
   for (const origin of [OLD, NEW]) {

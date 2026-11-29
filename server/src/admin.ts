@@ -10,6 +10,7 @@ import { checkNewPassword, createPasswords, type Passwords } from "./passwords.t
 import { openStore, type Store } from "./store.ts";
 import { cleanEmail } from "./routes/email.ts";
 import { previewTables } from "./previews/service.ts";
+import { STATS_USAGE, runStatsAdmin } from "./stats/admin.ts";
 
 const USAGE = `Usage: node src/admin.ts <command>
 
@@ -28,7 +29,7 @@ const USAGE = `Usage: node src/admin.ts <command>
   import-htv-users [--file <path>]
                             Import users from HTV_USERS and, with --file, the v1 user list
                             (user:bcrypt-hash pairs). Existing users are left alone.
-`;
+${STATS_USAGE}`;
 
 export type AdminIo = {
   out: (s: string) => void;
@@ -40,6 +41,7 @@ export type AdminIo = {
 
 export async function runAdmin(argv: string[], store: Store, config: Config, passwords: Passwords, io: AdminIo): Promise<number> {
   const [cmd, ...args] = argv;
+  if (cmd?.startsWith("stats-")) return runStatsAdmin(argv, config, io);
   const flags = new Set(args.filter((a) => a.startsWith("--")));
   const pos = args.filter((a) => !a.startsWith("--"));
   const setupLink = (userId: string) => `${config.publicOrigin}/setup?t=${store.addSetupToken(userId)}`;
