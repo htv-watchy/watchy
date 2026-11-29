@@ -1,7 +1,7 @@
 # NHL stats collector
 
 The key backend (`server/`) pulls the stats shown on <https://www.nhl.com/stats> into its own
-SQLite database. Backend only: no client shows them yet. Code: `server/src/stats/`.
+SQLite database, and serves them read-only to signed-in clients (Client API below). Code: `server/src/stats/`.
 
 ## Source
 
@@ -75,6 +75,40 @@ Example: `leaders,skater.summary,goalie.summary,team.summary,-leaders.skaters.pl
   tables (`gameId in (…)`), and the season tables for only the teams that played (`teamId in (…)`; bios wait for the nightly);
 - once a day after `STATS_NIGHTLY_HOUR_UTC` (default 10, about 5 AM Eastern) it pulls the boards, the season tables and
   yesterday's per-game tables (catching late corrections).
+
+## Client API
+
+Read-only, for **any signed-in caller**: a device token (`Authorization: Bearer …`) or the `key_session` cookie, like
+`/api/previews`. Signed out: 401. Nothing here calls the NHL feed; it reads what the collector stored. On watchy.zuxi.me the
+reverse proxy sends `/api/stats/*` to the key backend. Code: `server/src/stats/read.ts`, routes in `server/src/routes/stats.ts`.
+The season shown is the one nhl.com/stats shows now (`season` e.g. `20262027`, `game_type` 2 regular season, 3 playoffs).
+Before the first pull every list is empty and `season` is null.
+
+**Entry** (one player on a board): `{rank: "1" | "T7", position, player_id, first_name, last_name, full_name, position_code,
+sweater, team_abbrev, team_name, value, headshot_url, team_logo_url}`. `first_name`, `sweater` and `team_name` can be null.
+`format` says how to show a value: `int`, `plusminus` (+26, 0, −3), `dec2` (GAA, P/GP), `pct1` (a fraction shown ×100 to 1 place:
+0.211 → 21.1), `svpct` (.915), `toi` (seconds → mm:ss).
+
+- `GET /api/stats/leaders` → `{season, game_type, updated_at, boards: [{id, group, stat, title, label, abbrev, format, ascending, entries: [Entry]}]}`.
+  Top 10 per board, ranked as nhl.com shows them. Order: skaters points, goals, assists, +/−; defencemen points, goals, assists;
+  rookies points, goals, assists; goalies wins, GAA, save %, shutouts. `group` is `skaters`, `defense`, `rookies` or `goalies`;
+  `label` is the short name ("Points", "Save %"), `abbrev` the column name ("PTS", "SV%"). Boards the collector hasn't pulled are left out.
+- `GET /api/stats/team/:abbrev` (e.g. `EDM`) → `{team, season, game_type, updated_at, boards: [{id, group, stat, label, abbrev, format, entry: Entry | null}]}`.
+  On every board, the team's best player and their league rank, even outside the top 10: the board's own rank when they're
+  in its top 10, otherwise ranked from the season summary table over the same players the board ranks (defencemen; rookies;
+  goalies at or over the games minimum on GAA, save % and shutouts), with ties as `T`. `entry` is null when the team has no one there.
+- `GET /api/stats/table?entity=skater|goalie&sort=&dir=asc|desc&position=F|C|L|R|D&team=EDM&rookies=1&q=&limit=50&offset=0` →
+  `{entity, season, game_type, updated_at, sort, dir, columns: [{key, label, format}], rookies_available, total, rows: [Row]}`.
+  The season summary report, filtered, then sorted by `sort` (a column key; default `pts` for skaters, `w` for goalies; `dir`
+  defaults to descending, ascending for GA and GAA). `rank` is the rank on the sort column within the filtered list (ties `T`).
+  `q` matches the player's name. `limit` is at most 1000. Row: Entry fields without `value`, `sweater` and `team_name`, plus
+  `team_abbrevs` (every team this season, "NJD,WPG"), `rookie` (true/false, null before the rookie list is pulled) and `stats: {<key>: number | null}`.
+  - Skater keys: `gp`, `g`, `a`, `pts`, `pm`, `pim`, `ppp`, `ppg` (P/GP), `s`, `spct` (S%), `toi` (TOI/GP, seconds).
+  - Goalie keys: `gp`, `gs`, `w`, `l`, `otl`, `sa`, `sv`, `ga`, `gaa`, `svpct`, `so`, `toi` (seconds).
+
+**Rookies:** with the season tables (and `skater.summary` on), each full pull also asks the summary report for the season's
+rookies (`isRookie` filter) and keeps their ids in `stats_meta` (`rookies_<season>_<gameType>`, run item `rookies`). The rookie
+filter and the rookie boards' team ranks use it.
 
 ## Inspecting the data
 
