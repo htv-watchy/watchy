@@ -23,9 +23,21 @@ from HTML (all fourteen boards come straight from the feed, so no page-reading f
 - **Images:** headshot `https://assets.nhle.com/mugs/nhl/<season>/<TEAM>/<playerId>.png` (the pattern the page uses),
   team logo `https://assets.nhle.com/logos/nhl/svg/<TEAM>_light.svg` (from the feed's `logos` where it gives one).
 
-Politeness: one request at a time, at least `STATS_GAP_MS` (1.5 s) apart; `User-Agent: WatchyStats/1.0 (+https://watchy.zuxi.me)`;
-ETag revalidation; on 429, 5xx or a network error it waits (Retry-After, else 5 s, 15 s, 45 s) and tries up to 3 more times;
+Politeness: one request at a time, at least `STATS_GAP_MS` (1 s) apart; `User-Agent: WatchyStats/1.0 (+https://watchy.zuxi.me)`;
+on 429, 5xx or a network error it waits (Retry-After, else 5 s, 15 s, 45 s) and tries up to 3 more times;
 after 3 boards or tables in a row fail, the rest of the run is skipped.
+
+## Endpoint manifest and caching
+
+- **Manifest** (`stats_endpoints`, `admin.ts stats-endpoints`, `GET /api/admin/stats/endpoints`): every feed request the
+  collector makes (boards, reports, the team-filtered after-game variants, and the discovery lookups), with its first-page URL,
+  pages, rows and last update. The boards and reports are fixed in `catalog.ts`, so a pull never re-discovers them from `/config`.
+- **Discovery cache:** the current season and game type (`/componentSeason`), the season's goalie minimum (`/season`) and the team
+  list (`/team`) are kept in `stats_meta` for 12 hours, so most pulls skip those requests (`requests_skipped`).
+- **Page cache** (`stats_page_cache`): a hash of each page's rows. When every page of a board or table matches last time,
+  nothing is written. Otherwise only rows whose hash changed are written. The feed sends no ETag or Last-Modified (only
+  `Cache-Control: max-age=60`), so conditional requests don't help. The page hash is the cache.
+- **Run log:** each run records requests made and skipped, rows new, changed and unchanged, pages unchanged per table, and `duration_ms`.
 
 ## Database
 
@@ -58,9 +70,9 @@ Example: `leaders,skater.summary,goalie.summary,team.summary,-leaders.skaters.pl
 
 `STATS_SCHEDULE` is **off** by default: pulls happen only by hand (CLI or admin endpoint). With `STATS_SCHEDULE=on`:
 
-- every 10 minutes it reads the NHL schedule (`api-web.nhle.com/v1/schedule/<yesterday>`); 20 minutes after a regular-season
-  or playoff game is first seen `OFF`/`FINAL`, it pulls the leader boards and that game's per-game tables;
-- when every game of a date is pulled, it refreshes the season tables once;
+- every 10 minutes it reads the NHL schedule (`api-web.nhle.com/v1/schedule/<yesterday>`). Every regular-season or playoff game
+  first seen `OFF`/`FINAL` at least 20 minutes ago goes into one **after-game run**: the leader boards, those games' per-game
+  tables (`gameId in (…)`), and the season tables for only the teams that played (`teamId in (…)`; bios wait for the nightly);
 - once a day after `STATS_NIGHTLY_HOUR_UTC` (default 10, about 5 AM Eastern) it pulls the boards, the season tables and
   yesterday's per-game tables (catching late corrections).
 
@@ -71,6 +83,8 @@ Admin CLI (`docker exec key node src/admin.ts <command>`):
 | Command | Does |
 |---|---|
 | `stats-pull [--no-leaders] [--no-season] [--date YYYY-MM-DD \| --game <id>]` | Pull now |
+| `stats-pull --after-games YYYY-MM-DD` | Pull what an after-game run pulls for that date's finished games |
+| `stats-endpoints` | The endpoint manifest |
 | `stats-runs` / `stats-run <id>` | The run log / one run per board and table |
 | `stats-tables` | Tables and row counts |
 | `stats-leaders [board]` | The boards |
@@ -80,7 +94,7 @@ Admin CLI (`docker exec key node src/admin.ts <command>`):
 
 Admin endpoints (the admin account, bearer or `key_session` cookie): `GET /api/admin/stats` (schedule, categories,
 last 20 runs, tables), `GET /api/admin/stats/runs/:id`, `GET /api/admin/stats/leaders?board=&season=&game_type=`,
-`GET /api/admin/stats/tables/:name?limit=&offset=&sort=&dir=`, `POST /api/admin/stats/pull`
+`GET /api/admin/stats/tables/:name?limit=&offset=&sort=&dir=`, `GET /api/admin/stats/endpoints`, `POST /api/admin/stats/pull`
 (`{"leaders":true,"season":true,"date":"YYYY-MM-DD"}` or `{"game_id":…}`, answers 202 at once).
 
 Each run also logs one `stats.run` line (trigger, scope, status, requests, tables, rows, new and changed rows, failures, seconds).

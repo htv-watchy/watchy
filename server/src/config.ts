@@ -38,7 +38,7 @@ export type Config = {
   statsSchedule: boolean;
   /** UTC hour of the nightly catch-up (STATS_NIGHTLY_HOUR_UTC, default 10, about 5 AM Eastern). */
   statsNightlyHourUtc: number;
-  /** Least time between two NHL requests, in ms (STATS_GAP_MS, default 1500). */
+  /** Least time between two NHL requests, in ms (STATS_GAP_MS, default 1000). */
   statsGapMs: number;
 };
 
@@ -81,6 +81,6 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     statsCategories: (env.STATS_CATEGORIES ?? "").trim() || undefined,
     statsSchedule: /^(on|1|true|yes)$/i.test((env.STATS_SCHEDULE ?? "").trim()),
     statsNightlyHourUtc: (() => { const h = Number(env.STATS_NIGHTLY_HOUR_UTC ?? "10"); return Number.isInteger(h) && h >= 0 && h < 24 ? h : 10; })(),
-    statsGapMs: Math.max(250, Number(env.STATS_GAP_MS) || 1500),
+    statsGapMs: Math.max(250, Number(env.STATS_GAP_MS) || 1000),
   };
 }

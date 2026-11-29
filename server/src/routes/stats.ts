@@ -55,6 +55,12 @@ export function registerStats(app: Hono<Env>, ctx: Ctx, stats: Stats) {
     return c.json({ name, columns: JSON.parse(info.columns), rows });
   });
 
+  app.get("/api/admin/stats/endpoints", (c) => {
+    const auth = admin(c);
+    if (auth instanceof Response) return auth;
+    return c.json({ endpoints: stats.db.endpoints().map((e) => ({ ...e, updated_at: iso(e.updated_at) })) });
+  });
+
   app.post("/api/admin/stats/pull", async (c) => {
     const auth = admin(c);
     if (auth instanceof Response) return auth;
@@ -63,7 +69,7 @@ export function registerStats(app: Hono<Env>, ctx: Ctx, stats: Stats) {
     const gameId = Number.isInteger(body.game_id) ? (body.game_id as number) : undefined;
     void stats.collector.pull({
       trigger: "manual", leaders: body.leaders !== false, season: body.season !== false,
-      games: gameId ? { gameId } : date ? { from: date, to: date } : undefined,
+      games: gameId ? { gameIds: [gameId] } : date ? { from: date, to: date } : undefined,
     }).catch(() => undefined);
     ctx.log("stats.pull_requested", { by: auth.user.username });
     return c.json({ started: true }, 202);

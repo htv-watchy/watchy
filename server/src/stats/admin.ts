@@ -5,13 +5,17 @@ import { writeFileSync } from "node:fs";
 import type { Config } from "../config.ts";
 import { createLogger } from "../log.ts";
 import { ALL_CATEGORIES } from "./catalog.ts";
-import { openStatsReadOnly } from "./db.ts";
+import { openStatsReadOnly, type RunRow } from "./db.ts";
 import { statsReport } from "./report.ts";
 import { createStats } from "./service.ts";
 
 export const STATS_USAGE = `
   stats-pull [--no-leaders] [--no-season] [--date YYYY-MM-DD | --game <id>]
                             Pull now (leader boards and season tables; game tables for a date or game)
+  stats-pull --after-games YYYY-MM-DD
+                            Pull what the scheduler pulls after that date's games go final
+                            (boards, those games, and the season rows of the teams that played)
+  stats-endpoints           The endpoint manifest: every feed request, its pages and rows
   stats-runs                The last 20 pulls
   stats-run <id>            One pull, per board and table: rows, feed total, new, changed, errors
   stats-tables              Every stats table with its row count
@@ -28,6 +32,10 @@ const tsv = (rows: Record<string, unknown>[]) => {
   const cols = Object.keys(rows[0]!);
   return [cols.join("\t"), ...rows.map((r) => cols.map((c) => String(r[c] ?? "")).join("\t"))].join("\n");
 };
+const summary = (r: RunRow) =>
+  `Run #${r.id}: ${r.status} in ${Math.round((r.duration_ms ?? 0) / 1000)} s. ${r.requests} requests (${r.requests_skipped} skipped from cache), `
+  + `${r.tables} boards/tables, ${r.rows} rows (${r.new_rows} new, ${r.changed_rows} changed, ${r.unchanged_rows} unchanged), `
+  + `${r.failures} failures.${r.error ? ` Error: ${r.error}` : ""}`;
 const when = (ms: number | null) => (ms ? new Date(ms).toISOString().replace(".000", "") : "");
 
 export async function runStatsAdmin(argv: string[], config: Config, io: Io): Promise<number> {
@@ -57,16 +65,28 @@ export async function runStatsAdmin(argv: string[], config: Config, io: Io): Pro
   try {
     switch (cmd) {
       case "stats-pull": {
+        const after = opt("--after-games");
+        if (after) {
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(after)) { io.err("--after-games takes YYYY-MM-DD."); return 1; }
+          const games = await stats.collector.finishedGames(after);
+          if (!games.length) { io.err(`No finished games on ${after}.`); return 1; }
+          const run = await stats.collector.pull({ ...stats.collector.afterGames(games), trigger: "manual" });
+          io.out(summary(run));
+          return run.status === "failed" ? 1 : 0;
+        }
         const date = opt("--date");
         const game = Number(opt("--game"));
         if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) { io.err("--date takes YYYY-MM-DD."); return 1; }
         const run = await stats.collector.pull({
           trigger: "manual", leaders: !flag("--no-leaders"), season: !flag("--no-season"),
-          games: game ? { gameId: game } : date ? { from: date, to: date } : undefined,
+          games: game ? { gameIds: [game] } : date ? { from: date, to: date } : undefined,
         });
-        io.out(`Run #${run.id}: ${run.status}. ${run.requests} requests, ${run.tables} boards/tables, ${run.rows} rows (${run.new_rows} new, ${run.changed_rows} changed), ${run.failures} failures.${run.error ? ` Error: ${run.error}` : ""}`);
+        io.out(summary(run));
         return run.status === "failed" ? 1 : 0;
       }
+      case "stats-endpoints":
+        io.out(tsv(stats.db.endpoints().map((e) => ({ ...e, updated_at: when(e.updated_at) }))));
+        return 0;
       case "stats-runs":
         io.out(tsv(stats.db.runs(20).map((r) => ({ ...r, started_at: when(r.started_at), finished_at: when(r.finished_at) }))));
         return 0;

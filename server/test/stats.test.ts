@@ -191,28 +191,61 @@ test("the feed backs off on 429 and 5xx, and a dead feed fails the run fast", as
   assert.equal(f.error, "status_500");
 });
 
-test("the scheduler pulls a game 20 minutes after it goes final, then the season tables, then a nightly", async () => {
+test("the scheduler pulls the games that went final in one run (only the teams that played), then a nightly", async () => {
   const start = Date.parse("2026-11-29T00:00:00Z");
-  const schedule = { gameWeek: [{ date: "2026-11-28", games: [{
-    id: 2026020427, gameType: 2, gameDate: "2026-11-28", startTimeUTC: new Date(start).toISOString(), gameState: "OFF",
-    awayTeam: { abbrev: "EDM" }, homeTeam: { abbrev: "SEA" },
-  }] }] };
-  const h = harness({ schedule }, "leaders.skaters.points,skater.summary,games");
+  const game = (id: number, away: string, home: string) => ({
+    id, gameType: 2, gameDate: "2026-11-28", startTimeUTC: new Date(start).toISOString(), gameState: "OFF",
+    awayTeam: { abbrev: away }, homeTeam: { abbrev: home },
+  });
+  const schedule = { gameWeek: [{ date: "2026-11-28", games: [game(2026020427, "EDM", "SEA"), game(2026020428, "TOR", "MTL")] }] };
+  const h = harness({ schedule }, "leaders.skaters.points,skater.summary,skater.bios,games");
   await h.collector.tick({ nightlyHourUtc: 10 });
   assert.equal(h.db.runs().length, 0);
   h.clock.advance(AFTER_FINAL_MS);
+  const before = h.nhl.calls.length;
   await h.collector.tick({ nightlyHourUtc: 10 });
-  const runs = h.db.runs().reverse();
-  assert.deepEqual(runs.map((r) => r.trigger), ["after_final", "date_done"]);
-  assert.equal(runs[0]!.scope, "leaders, game 2026020427");
-  assert.equal(runs[1]!.scope, "season");
+  const runs = h.db.runs();
+  assert.equal(runs.length, 1);
+  assert.equal(runs[0]!.trigger, "after_final");
+  assert.equal(runs[0]!.scope, "leaders, season (EDM SEA TOR MTL), games 2026020427 2026020428");
+  const urls = h.nhl.calls.slice(before).map((c) => decodeURIComponent(c.url));
+  assert.ok(urls.some((u) => u.includes("/skater/summary?") && u.includes("isGame=false") && u.includes("teamId in (22,10)")));
+  assert.ok(urls.some((u) => u.includes("/skater/summary?") && u.includes("isGame=true") && u.includes("gameId in (2026020427,2026020428)")));
+  assert.ok(!urls.some((u) => u.includes("/skater/bios")), "bios wait for the nightly");
   await h.collector.tick({ nightlyHourUtc: 10 });
-  assert.equal(h.db.runs().length, 2);
+  assert.equal(h.db.runs().length, 1);
   h.clock.advance(4 * 3600 * 1000); // 10:20 UTC
   await h.collector.tick({ nightlyHourUtc: 10 });
   assert.equal(h.db.runs()[0]!.trigger, "nightly");
+  assert.equal(h.db.runs()[0]!.scope, "leaders, season, games 2026-11-28..2026-11-28");
   await h.collector.tick({ nightlyHourUtc: 10 });
-  assert.equal(h.db.runs().length, 3);
+  assert.equal(h.db.runs().length, 2);
+});
+
+test("a second pull reuses the season and team lookups and writes nothing when the pages are the same", async () => {
+  const h = harness({ skaters: 150 }, "leaders.skaters,skater.summary,team.summary");
+  const first = await h.collector.pull({ trigger: "manual", leaders: true, season: true });
+  assert.equal(first.requests_skipped, 0);
+  assert.ok(first.new_rows > 0);
+  const n = h.nhl.calls.length;
+  const second = await h.collector.pull({ trigger: "manual", leaders: true, season: true });
+  assert.equal(second.status, "ok");
+  assert.equal(second.requests_skipped, 3); // componentSeason, season, team
+  assert.equal(second.requests, h.nhl.calls.length - n);
+  assert.equal(second.requests, first.requests - 3);
+  assert.equal(second.new_rows, 0);
+  assert.equal(second.changed_rows, 0);
+  assert.equal(second.unchanged_rows, second.rows);
+  const item = h.db.runItems(second.id).find((i) => i.name === "skater_summary_season")!;
+  assert.equal(item.pages_unchanged, 2);
+  assert.ok(second.duration_ms !== null && second.duration_ms >= 0);
+  // The manifest lists every request the collector makes.
+  const names = h.db.endpoints().map((e) => e.name);
+  for (const x of ["discovery.component_season", "discovery.teams", "leaders.skaters.points", "skater_summary_season", "team_summary_season"]) assert.ok(names.includes(x), x);
+  assert.equal(h.db.endpoints().find((e) => e.name === "skater_summary_season")!.pages, 2);
+  // After 12 hours the lookups are fetched again.
+  h.clock.advance(13 * 3600 * 1000);
+  assert.equal((await h.collector.pull({ trigger: "manual", leaders: true })).requests_skipped, 0);
 });
 
 test("the scheduler is off unless STATS_SCHEDULE=on", () => {
@@ -276,6 +309,7 @@ test("reports with several rows per team keep them all (days between games), and
   assert.equal(item.error, null);
   assert.ok(h.db.rowsOf("team_daysbetweengames_season").some((r) => r._key === `22:${SEASON}:2:1`));
   // A row stored under the old key (no days-rest part) is removed on the next pull.
+  h.db.db.exec("DELETE FROM stats_page_cache"); // as right after the upgrade: no page hashes yet
   h.db.db.prepare(`INSERT INTO team_daysbetweengames_season (_key, _season, _game_type, _hash, _first_seen, _updated_at, _run_id) VALUES (?, ?, 2, 'x', 0, 0, 0)`).run(`22:${SEASON}:2`, SEASON);
   await h.collector.pull({ trigger: "manual", season: true });
   assert.equal(h.db.rowsOf("team_daysbetweengames_season", { limit: 100 }).length, 6);
