@@ -309,4 +309,90 @@ void main() {
     final channels = parseM3U(File('../tests/fixtures/playlist.m3u').readAsStringSync());
     expect(gameName(buildGames(channels, const []).first), 'CAR @ EDM');
   });
+
+  group('desktop hero streams', () {
+    const m = 'TOR @ CHI';
+    // The game in the bug report: two HOME streams, no AWAY, five national feeds and a French one.
+    final many = [
+      ch('1', m, 'CHSN'),
+      ch('2', m, 'SN+'),
+      ch('3', m, 'NHL Network (national feed)'),
+      ch('4', m, 'SN Ontario (national feed)'),
+      ch('5', m, 'SN East (national feed)'),
+      ch('6', m, 'SN Pacific (national feed)'),
+      ch('7', m, 'SN West (national feed)'),
+      ch('8', m, 'TVA Sports (french)'),
+    ];
+
+    test('picks: three or fewer streams are all shown', () {
+      expect(heroPicks(many.take(3).toList()), many.take(3).toList());
+    });
+
+    test('picks: HOME then AWAY by tag, wherever they sit', () {
+      final feeds = [many[2], many[7], ch('9', m, 'TSN4 (away feed)'), many[0]];
+      expect(heroPicks(feeds).map((c) => c.id), ['1', '9']);
+    });
+
+    test('picks: a side with no tagged stream takes the next stream in order', () {
+      expect(heroPicks(many).map((c) => c.id), ['1', '2']);
+      final noHome = [many[2], ch('9', m, 'TSN4 (away feed)'), many[3], many[7]];
+      expect(heroPicks(noHome).map((c) => c.id), ['3', '9']);
+      expect(heroPicks([many[2], many[3], many[4], many[7]]).map((c) => c.id), ['3', '4']);
+    });
+
+    Future<List<Channel>> pumpHero(WidgetTester t, Game g) async {
+      t.view.physicalSize = const Size(1440, 900);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final played = <Channel>[];
+      await t.pumpWidget(MaterialApp(
+        theme: watchyTheme(Brightness.dark),
+        home: Scaffold(body: SingleChildScrollView(child: DesktopHero(g, navHeight: 64, onPlay: played.add))),
+      ));
+      return played;
+    }
+
+    final pills = find.byType(StreamPill);
+    Finder pill(String name) => find.descendant(of: pills, matching: find.text(name));
+
+    testWidgets('more than three: Watch, HOME and AWAY picks, then "+N more" opens and closes the rest inline', (t) async {
+      final played = await pumpHero(t, game(m, many));
+      expect(find.text('Watch live'), findsOneWidget);
+      expect(pills, findsNWidgets(2));
+      expect(pill('CHSN'), findsOneWidget);
+      expect(pill('SN+'), findsOneWidget);
+      expect(find.text('+6 more'), findsOneWidget);
+
+      await t.tap(find.text('+6 more'));
+      await t.pump();
+      expect(pills, findsNWidgets(8));
+      expect(find.text('FR'), findsOneWidget); // language tags stay
+      expect(find.text('Show less'), findsOneWidget);
+      // The picks keep their place; the rest follow in feed order.
+      expect([for (final e in pills.evaluate()) (e.widget as StreamPill).channel.id], ['1', '2', '3', '4', '5', '6', '7', '8']);
+      await t.tap(pill('TVA Sports'));
+      expect(played.single.id, '8');
+
+      await t.tap(find.text('Show less'));
+      await t.pump();
+      expect(pills, findsNWidgets(2));
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('opening resets when the hero shows another game', (t) async {
+      await pumpHero(t, game(m, many));
+      await t.tap(find.text('+6 more'));
+      await t.pump();
+      expect(pills, findsNWidgets(8));
+      await pumpHero(t, game('MTL @ OTT', [for (final c in many) ch('o${c.id}', 'MTL @ OTT', c.provider)]));
+      expect(pills, findsNWidgets(2));
+      expect(find.text('+6 more'), findsOneWidget);
+    });
+
+    testWidgets('three or fewer: every stream, no toggle', (t) async {
+      await pumpHero(t, game(m, many.take(3).toList()));
+      expect(pills, findsNWidgets(3));
+      expect(find.byType(MoreStreamsPill), findsNothing);
+    });
+  });
 }

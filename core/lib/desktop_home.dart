@@ -216,10 +216,8 @@ class DesktopHero extends StatelessWidget {
           ),
         ),
       const SizedBox(height: 20),
-      Wrap(spacing: 12, runSpacing: 12, crossAxisAlignment: WrapCrossAlignment.center, children: [
-        WatchPill(label: g.live ? 'Watch live' : 'Watch', onTap: () => onPlay(g.feeds.first)),
-        for (final f in g.feeds) StreamPill(f, onTap: () => onPlay(f)),
-      ]),
+      // Keyed by game so a new game (or a hover preview) starts collapsed.
+      HeroStreams(g, key: ValueKey(g.title), onPlay: onPlay),
     ]);
 
     return Semantics(
@@ -319,6 +317,95 @@ class HeroTag extends StatelessWidget {
                     : 'SOON',
             style: context.type.badge.copyWith(color: fg, height: 1.2)),
       ]),
+    );
+  }
+}
+
+/// Streams shown before "+N more" when a game has more than [heroStreamLimit]: one HOME and one AWAY
+/// stream by their side tags, in that order. A side with no tagged stream takes the next stream in feed order.
+const heroStreamLimit = 3;
+
+List<Channel> heroPicks(List<Channel> feeds) {
+  if (feeds.length <= heroStreamLimit) return feeds;
+  Channel? side(String s) {
+    for (final f in feeds) {
+      if (streamSide(f) == s) return f;
+    }
+    return null;
+  }
+
+  final slots = [side('home'), side('away')];
+  final rest = feeds.where((f) => !slots.contains(f)).iterator;
+  for (var i = 0; i < slots.length; i++) {
+    if (slots[i] == null && rest.moveNext()) slots[i] = rest.current;
+  }
+  return [for (final s in slots) s!];
+}
+
+/// The hero's Watch button and stream chips. Past [heroStreamLimit] streams it shows the [heroPicks] and a
+/// "+N more" chip that opens the rest inline (and "Show less" to close them again).
+class HeroStreams extends StatefulWidget {
+  final Game g;
+  final ValueChanged<Channel> onPlay;
+  const HeroStreams(this.g, {super.key, required this.onPlay});
+  @override
+  State<HeroStreams> createState() => _HeroStreamsState();
+}
+
+class _HeroStreamsState extends State<HeroStreams> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final g = widget.g, feeds = g.feeds;
+    final picks = heroPicks(feeds);
+    final more = [
+      for (final f in feeds)
+        if (!picks.contains(f)) f
+    ];
+    return Wrap(spacing: 12, runSpacing: 12, crossAxisAlignment: WrapCrossAlignment.center, children: [
+      WatchPill(label: g.live ? 'Watch live' : 'Watch', onTap: () => widget.onPlay(feeds.first)),
+      for (final f in picks) StreamPill(f, onTap: () => widget.onPlay(f)),
+      if (_open)
+        for (final f in more) StreamPill(f, onTap: () => widget.onPlay(f)),
+      if (more.isNotEmpty) MoreStreamsPill(count: more.length, open: _open, onTap: () => setState(() => _open = !_open)),
+    ]);
+  }
+}
+
+/// "+N more" / "Show less": same pill as [StreamPill], with a caret instead of a logo.
+class MoreStreamsPill extends StatelessWidget {
+  final int count;
+  final bool open;
+  final VoidCallback onTap;
+  const MoreStreamsPill({super.key, required this.count, required this.open, required this.onTap});
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c, t = context.type;
+    const r = BorderRadius.all(Radius.circular(999));
+    return Semantics(
+      button: true,
+      expanded: open,
+      label: open ? 'Show fewer streams' : 'Show $count more streams',
+      excludeSemantics: true,
+      child: Hoverable(
+        onTap: onTap,
+        builder: (context, hover, focus) => FocusRing(
+          show: focus,
+          radius: r,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 120),
+            constraints: const BoxConstraints(minHeight: 59),
+            padding: const EdgeInsets.fromLTRB(20, 9, 20, 9),
+            decoration: BoxDecoration(color: hover ? c.surfaceHi : c.surface, border: Border.all(color: c.stroke), borderRadius: r),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Text(open ? 'Show less' : '+$count more', style: t.label.copyWith(color: c.text, height: 1.2)),
+              const SizedBox(width: 8),
+              Icon(open ? Ph.expand : Ph.dropdown, size: 16, color: c.dim),
+            ]),
+          ),
+        ),
+      ),
     );
   }
 }
