@@ -89,6 +89,9 @@ Made by Marcus on 2026-11-28:
   `ANDROID_PACKAGE`, `ANDROID_CERT_SHA256`, `HTV_USERS` (optional, imported once),
   `RESEND_API_KEY` (Resend API key; empty turns email off, and the email routes answer
   **503**) and `MAIL_FROM` (default `Watchy <noreply@notifications.zuxi.me>`).
+  During the move to watchy.zuxi.me: `LEGACY_ORIGIN` (the old origin, `https://key.zuxi.me`;
+  empty, the default, turns the move off) and `LEGACY_RP_ID` (default: its host). See
+  [Moving to watchy.zuxi.me](#moving-to-watchyzuxime).
 - **Pages:** server-rendered HTML with one script and one stylesheet built from
   `tokens/watchy.tokens.json`, in the Split layout. No frontend framework.
 - **Image:** the GitHub Actions workflow `.github/workflows/key.yml` builds
@@ -101,6 +104,62 @@ Made by Marcus on 2026-11-28:
 - **Reverse proxy:** `key.zuxi.me` goes to `http://key:8790` (all paths), passing WebSocket
   upgrades on `/api/remote/ws` (see `server/README.md` → Deploy). During migration,
   `tv.zuxi.me/auth/*` goes to `http://key:8790/auth/*` (reverse proxy, not a redirect).
+
+## Moving to watchy.zuxi.me
+
+Accounts move from `key.zuxi.me` to `watchy.zuxi.me` (Linear POO-66). The account pages become
+watchy-web pages; this backend keeps the accounts, passkeys, devices and the relay and answers
+on both hosts. The request's `Host` header says which host is serving, so the reverse proxy
+must pass it through (Caddy does by default).
+
+- **Config after the move:** `PUBLIC_ORIGIN=https://watchy.zuxi.me`, `RP_ID=watchy.zuxi.me`,
+  `LEGACY_ORIGIN=https://key.zuxi.me`. With `LEGACY_ORIGIN` empty, nothing below applies.
+- **Reverse proxy on watchy.zuxi.me** sends these to `http://key:8790`, and everything else to
+  the website: `/auth/key`, `/auth/health`, `/api/health`, `/api/me`, `/api/authorize`,
+  `/api/setup`, `/api/password*`, `/api/passkey*`, `/api/token`, `/api/refresh`,
+  `/api/signout`, `/api/device*`, `/api/email/*`, `/api/admin/*`, `/api/remote/*` (WebSocket
+  upgrades on `/api/remote/ws`) and `/.well-known/{apple-app-site-association,assetlinks.json,webauthn}`.
+  `key.zuxi.me` keeps going to `http://key:8790` for all paths until it is retired.
+- **Two RP IDs.** New passkeys are made for the RP ID of the host serving the ceremony
+  (`RP_ID` on watchy.zuxi.me, `LEGACY_RP_ID` on key.zuxi.me). Each passkey stores its RP ID
+  (`passkeys.rp_id`; rows from before the move are null and count as `LEGACY_RP_ID`), and it
+  is updated on each sign-in. Assertions and registrations verify against both RP IDs and
+  both origins (plus the Android `apk-key-hash` origins for native responses).
+- **Old passkeys on the website.** `POST /api/passkey/options` takes an optional body
+  `{"legacy": true}`: on watchy.zuxi.me the options then carry `rpId` `key.zuxi.me`, which
+  browsers allow from watchy.zuxi.me through Related Origin Requests:
+  `GET /.well-known/webauthn` → `{"origins": ["https://watchy.zuxi.me", "https://key.zuxi.me"]}`
+  (served on both hosts; 404 when the move is off). Chrome and Edge 128+ and Safari 18+.
+  The website tries watchy.zuxi.me passkeys first and offers the old ones second.
+- **Old passkeys in the phone app.** `POST /api/passkey/native/options` takes the same
+  optional `{"legacy": true}`. On key.zuxi.me (old app builds) it always answers `rpId`
+  `key.zuxi.me`. New builds list both hosts under Associated Domains (`webcredentials`,
+  `applinks`) and in the Android intent filters; both hosts serve the AASA and assetlinks
+  files. The app signs in with watchy.zuxi.me and falls back to `legacy` when the OS finds no
+  passkey.
+- **One-tap re-add.** `passkey_upgrade: true` means the person has old passkeys and no new one
+  yet. It is in the `POST /api/passkey/verify` body, the native verify body and `GET /api/me`.
+  The site and the app then offer to add a passkey for watchy.zuxi.me. `GET /api/passkeys`
+  items carry `legacy: true` for old passkeys.
+- **Redirects.** On key.zuxi.me, a GET or HEAD of a page path (`/`, `/login`, `/signup`,
+  `/recover`, `/authorize`, `/link` and `/link/…`, `/setup`, `/account`, `/admin`) answers
+  **301** to the same path and query on `PUBLIC_ORIGIN`. Everything else (the API, `/auth/*`,
+  the relay, `/assets/*`, the well-known files) is served on key.zuxi.me as before; one
+  store, so a device token works on both hosts.
+- **Cookie routes** accept only the `Origin` of the host serving the request.
+- **JSON for the website's pages** (same origin only, no CORS):
+  - `GET /api/me` (session cookie) → `{"username","email","has_password","is_admin","passkey_upgrade"}`, or 401.
+  - `GET /api/authorize?<the /authorize query>` → `{"device_name","client_label","platform","signed_in","username"}`,
+    or 400 `{"error","redirect"?}` where `redirect` is the client's `error=invalid_request` URL.
+  - `POST /api/authorize` (cookie, same `Origin`) with the query fields and `"action"`
+    (`"continue"` or `"cancel"`) → `{"redirect"}`: the client's callback with `code` and `state`,
+    or `error=access_denied`. 401 when signed out; 400 (with `redirect` when possible) when invalid.
+  - `GET /api/setup?t=` → `{"username"}` without using the link up, or 400.
+  - `POST /api/setup` `{"t"}` (same `Origin`) → `{"ok":true,"username"}` and the session cookie, or 400.
+- **The backend's own pages** still render on watchy.zuxi.me as a fallback, but the reverse
+  proxy sends page paths to the website.
+- **Retiring key.zuxi.me** (POO-72, after Marcus confirms the passkey move): unset
+  `LEGACY_ORIGIN`, drop key.zuxi.me from the apps, then remove the proxy entry and DNS.
 
 ## Account store and admin CLI
 

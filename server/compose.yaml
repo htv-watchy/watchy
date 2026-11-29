@@ -25,6 +25,10 @@ services:
       # passkeys exist: every passkey stops working.
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-https://key.zuxi.me}
       RP_ID: ${RP_ID:-key.zuxi.me}
+      # The move to watchy.zuxi.me: set PUBLIC_ORIGIN=https://watchy.zuxi.me, RP_ID=watchy.zuxi.me and
+      # LEGACY_ORIGIN=https://key.zuxi.me. Old passkeys keep working (docs/pi-auth-service.md →
+      # Moving to watchy.zuxi.me). Empty: off.
+      LEGACY_ORIGIN: ${LEGACY_ORIGIN:-}
       # CIDR of the reverse proxy on the Docker network. Only then is X-Forwarded-For used
       # for rate limits. Find it with: docker network inspect <network>
       TRUST_PROXY: ${TRUST_PROXY:-}
