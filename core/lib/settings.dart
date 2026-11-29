@@ -280,7 +280,7 @@ class _SettingsViewState extends State<SettingsView> {
               ),
             ),
             const SizedBox(height: 28),
-            overline('APP'),
+            overline('ABOUT'),
             label(versionLabel(appVersion, _codePush.patch)),
             if (_codePush.restartToUpdate) ...[
               Row(children: [

@@ -21,11 +21,11 @@ Future<void> _pump(WidgetTester t, CodePushState s) async {
 }
 
 void main() {
-  testWidgets('APP section shows patch and restart notice after Sign out', (t) async {
+  testWidgets('ABOUT section shows patch and restart notice after Sign out', (t) async {
     await _pump(t, const CodePushState(patch: 3, restartToUpdate: true));
     expect(find.text('Watchy 0.0.0 · patch 3'), findsOneWidget);
     expect(find.text('Restart to update'), findsOneWidget);
-    expect(t.getTopLeft(find.text('APP')).dy, greaterThan(t.getTopLeft(find.text('Sign out')).dy));
+    expect(t.getTopLeft(find.text('ABOUT')).dy, greaterThan(t.getTopLeft(find.text('Sign out')).dy));
   });
 
   testWidgets('no restart notice when no restart is pending', (t) async {
