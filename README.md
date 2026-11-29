@@ -1,14 +1,28 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="brand/wordmark-dark-bg.svg">
+    <img src="brand/wordmark-light-bg.svg" alt="watchy" height="56">
+  </picture>
+</p>
+
 # Watchy
 
-Watchy lets you watch live hockey games on a TV, computer or browser. This repo holds the
-information all the Watchy apps share. The apps themselves are in their own repos.
+Watchy lets you watch live NHL games on your TV, computer or phone. Pick a game, choose a
+broadcast, or browse what's on in a TV-style guide. The streams come from
+[htv](https://github.com/htv-watchy/htv), a small server you run at home.
 
-| Repo | What it holds |
-|---|---|
-| [watchy](https://github.com/htv-watchy/watchy) (this one) | User guide, sign-in contract, the key backend (`server/`) |
-| [watchy-web](https://github.com/htv-watchy/watchy-web) | Next.js web app and self-hosted Docker image |
-| [watchy-tv](https://github.com/htv-watchy/watchy-tv) | Android TV (`android/`) and Samsung Tizen (`tizen/`) apps |
-| [watchy-app](https://github.com/htv-watchy/watchy-app) | Flutter desktop app (`mac/`: macOS, Windows, Linux), with mobile to come |
+📖 **Docs, downloads and setup guides: [htv.zuxi.me](https://htv.zuxi.me)**
+
+This repo holds what all the Watchy apps share: the docs site, the user guide, brand marks,
+design tokens and the sign-in backend. The apps are in their own repos:
+
+| Repo | What it holds | Get it |
+|---|---|---|
+| [watchy-app](https://github.com/htv-watchy/watchy-app) | Mac, Windows and Linux app (Flutter, `mac/`), plus every screen the phone app uses | [Download](https://htv.zuxi.me/downloads/) |
+| [watchy-mobile](https://github.com/htv-watchy/watchy-mobile) | iPhone, iPad and Android phone/tablet app | [Phones](https://htv.zuxi.me/downloads/mobile/) |
+| [watchy-tv](https://github.com/htv-watchy/watchy-tv) | Android TV / Google TV (`android/`) and Samsung Tizen (`tizen/`) apps | [TVs](https://htv.zuxi.me/downloads/tv/) |
+| watchy-web (private) | The website: Next.js web app and self-hosted Docker image | |
+| [htv](https://github.com/htv-watchy/htv) | The stream server the apps play from | [Run htv](https://htv.zuxi.me/server/htv/) |
 
 ## In this repo
 - [site/](site/README.md): the docs site at [htv.zuxi.me](https://htv.zuxi.me): downloads, install and
