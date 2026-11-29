@@ -14,17 +14,20 @@ broadcast, or browse what's on in a TV-style guide. The streams come from
 📖 **Docs, downloads and setup guides: [htv.zuxi.me](https://htv.zuxi.me)**
 
 This repo holds what all the Watchy apps share: the docs site, the user guide, brand marks,
-design tokens and the sign-in backend. The apps are in their own repos:
+design tokens, the sign-in backend and the Flutter app's shared code. The apps are in their own repos:
 
 | Repo | What it holds | Get it |
 |---|---|---|
-| [watchy-app](https://github.com/htv-watchy/watchy-app) | Mac, Windows and Linux app (Flutter, `mac/`), plus every screen the phone app uses | [Download](https://htv.zuxi.me/downloads/) |
-| [watchy-mobile](https://github.com/htv-watchy/watchy-mobile) | iPhone, iPad and Android phone/tablet app | [Phones](https://htv.zuxi.me/downloads/mobile/) |
+| [watchy-app](https://github.com/htv-watchy/watchy-app) | Mac, Windows and Linux app: the desktop runners and installers around [core/](core/) | [Download](https://htv.zuxi.me/downloads/) |
+| [watchy-mobile](https://github.com/htv-watchy/watchy-mobile) | iPhone, iPad and Android phone/tablet app around [core/](core/) | [Phones](https://htv.zuxi.me/downloads/mobile/) |
 | [watchy-tv](https://github.com/htv-watchy/watchy-tv) | Android TV / Google TV (`android/`) and Samsung Tizen (`tizen/`) apps | [TVs](https://htv.zuxi.me/downloads/tv/) |
 | watchy-web (private) | The website: Next.js web app and self-hosted Docker image | |
 | [htv](https://github.com/htv-watchy/htv) | The stream server the apps play from | [Run htv](https://htv.zuxi.me/server/htv/) |
 
 ## In this repo
+- [core/](core/docs/app-map.md): `watchy_core`, the Flutter package with every screen, service and
+  model of the desktop and phone apps, plus their fonts and art. watchy-app and watchy-mobile build
+  it (`flutter analyze --no-fatal-infos && flutter test` in `core/`; CI: `.github/workflows/core.yml`).
 - [site/](site/README.md): the docs site at [htv.zuxi.me](https://htv.zuxi.me): downloads, install and
   setup guides, htv server setup and release paths, published to GitHub Pages.
 - [APPS.md](APPS.md): how to install and use the apps. The release notes in watchy-tv and
@@ -37,9 +40,10 @@ design tokens and the sign-in backend. The apps are in their own repos:
   image `ghcr.io/htv-watchy/watchy-key`.
 
 ## Shared artwork
-Team logos, provider logos and matchup art live in `public/` in watchy-web, watchy-tv and
-watchy-app. Each repo has its own copy so it builds on its own. When you change the art,
-change it in all three.
+Team logos, provider logos and matchup art live in `public/` in watchy-web and watchy-tv and in
+`core/assets/public/` here (for the desktop and phone apps). Each has its own copy so it builds on
+its own. When you change the art, change it in all three. A change in `core/assets/` ships to
+phones as a full release, not a code-push patch.
 
 ## Design
 - Figma: [Watchy](https://www.figma.com/design/p5OUFkxEnG3T8aSXC7Gpf9/Watchy), the shared palette and tokens every app uses.

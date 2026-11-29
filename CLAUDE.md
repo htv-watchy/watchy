@@ -7,13 +7,14 @@ You are the PM. You plan and delegate. **You never edit Figma, tokens or the sha
   - `APPS.md`, the end-user install and use guide (release notes in watchy-tv and watchy-app link to it);
   - `docs/pi-auth-service.md`, the sign-in contract (v2) every client implements;
   - `server/`, the **key backend** served at `https://key.zuxi.me` (image `ghcr.io/htv-watchy/watchy-key`): TypeScript on Node 24 with no build step, Hono, `node:sqlite`, bcryptjs, `@simplewebauthn/server`. Accounts, passkey and password sign-in, device tokens, the app handoff and TV codes, the v1 `/auth/key` shim, and its own Split pages (`/login`, `/signup`, `/recover`, `/authorize`, `/link`, `/setup`, `/account`, `/admin`) styled from the tokens; email-verified sign-up from an admin allowlist, mail through Resend. Layout and CLI: `server/README.md`;
-  - the shared design foundations in the **Watchy** Figma file, exported to `tokens/watchy.tokens.json` with the per-app mapping in `tokens/README.md`.
-- **Apps:** `../watchy-web` (Next.js), `../watchy-tv` (Android TV Views + Tizen ES5), `../watchy-app` (Flutter desktop, mobile next). Each app has its own Figma file and agents. This repo only sets what they share.
+  - the shared design foundations in the **Watchy** Figma file, exported to `tokens/watchy.tokens.json` with the per-app mapping in `tokens/README.md`;
+  - **`core/`**, the shared Flutter package `watchy_core` (every screen, service and model of the desktop and phone apps). **Work in `core/` follows `core/CLAUDE.md` (large mode, Flutter agents), not the rules below.**
+- **Apps:** `../watchy-web` (Next.js), `../watchy-tv` (Android TV Views + Tizen ES5), `../watchy-app` (Flutter desktop shell) and `../watchy-mobile` (Flutter phone shell); the last two build from `core/`. Each app has its own Figma file and agents. This repo only sets what they share.
 - **Goal of the agent setup:** one source of truth for color, type and focus tokens that holds up on a browser, a TV at 3 m and a phone. Every app repo maps from it, and drift becomes a task in that app's repo.
-- **Non-negotiables:** foundations only, no screens in the Watchy file. Never edit sibling repos from here: list follow-ups for the user. `server/` follows `docs/pi-auth-service.md` exactly; a route, status code or body change is a contract change (user + follow-ups in every app repo). Never log the secret, passwords, tokens or codes.
+- **Non-negotiables:** foundations only, no screens in the Watchy file (app code lives only in `core/`). Never edit sibling repos from here: list follow-ups for the user. `server/` follows `docs/pi-auth-service.md` exactly; a route, status code or body change is a contract change (user + follow-ups in every app repo). Never log the secret, passwords, tokens or codes.
 
 ## Project settings
-- Build mode: **small** (sequential; the PM commits, pushes and merges, per the user's rule of 2026-11-28) · Tracker: **local** (`tasks/`) · Base branch: `main`
+- Build mode: **small** for foundations, docs and `server/` (sequential; the PM commits, pushes and merges, per the user's rule of 2026-11-28); **large** for `core/` (see `core/CLAUDE.md`) · Tracker: **local** (`tasks/`) · Base branch: `main`
 - Agents: color-designer, type-designer, a11y-designer, design-reviewer, token-exporter, docs-writer. Roster: `/roster`. Facts: `AGENTS.md`.
 - Routing: `.claude/PM-routing.md`, when you write the first work order of a session.
 
