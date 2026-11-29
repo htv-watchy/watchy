@@ -1,0 +1,150 @@
+{
+"entity": "goalie",
+"total": 6,
+"rows": [
+{
+"rank": 1,
+"player_id": 8100000,
+"first_name": "Jesper",
+"last_name": "Wallstedt",
+"position_code": "G",
+"team_abbrev": "MIN",
+"headshot_url": "",
+"rookie": false,
+"stats": {
+"gp": 20,
+"gs": 19,
+"w": 16,
+"l": 3,
+"otl": 1,
+"sa": 560,
+"sv": 519,
+"ga": 41,
+"gaa": 2.11,
+"svpct": 0.927,
+"so": 1,
+"toi": 70800
+}
+},
+{
+"rank": 2,
+"player_id": 8100001,
+"first_name": "Linus",
+"last_name": "Ullmark",
+"position_code": "G",
+"team_abbrev": "OTT",
+"headshot_url": "",
+"rookie": false,
+"stats": {
+"gp": 18,
+"gs": 18,
+"w": 13,
+"l": 3,
+"otl": 2,
+"sa": 504,
+"sv": 473,
+"ga": 31,
+"gaa": 1.66,
+"svpct": 0.938,
+"so": 2,
+"toi": 63720
+}
+},
+{
+"rank": 3,
+"player_id": 8100002,
+"first_name": "Jake",
+"last_name": "Oettinger",
+"position_code": "G",
+"team_abbrev": "DAL",
+"headshot_url": "",
+"rookie": false,
+"stats": {
+"gp": 20,
+"gs": 20,
+"w": 13,
+"l": 5,
+"otl": 2,
+"sa": 560,
+"sv": 516,
+"ga": 44,
+"gaa": 2.17,
+"svpct": 0.922,
+"so": 4,
+"toi": 70800
+}
+},
+{
+"rank": 4,
+"player_id": 8100003,
+"first_name": "Stuart",
+"last_name": "Skinner",
+"position_code": "G",
+"team_abbrev": "EDM",
+"headshot_url": "",
+"rookie": false,
+"stats": {
+"gp": 19,
+"gs": 18,
+"w": 10,
+"l": 6,
+"otl": 2,
+"sa": 532,
+"sv": 485,
+"ga": 47,
+"gaa": 2.48,
+"svpct": 0.912,
+"so": 0,
+"toi": 67260
+}
+},
+{
+"rank": 5,
+"player_id": 8100004,
+"first_name": "Tristan",
+"last_name": "Jarry",
+"position_code": "G",
+"team_abbrev": "EDM",
+"headshot_url": "",
+"rookie": false,
+"stats": {
+"gp": 11,
+"gs": 10,
+"w": 7,
+"l": 3,
+"otl": 0,
+"sa": 308,
+"sv": 279,
+"ga": 29,
+"gaa": 2.6,
+"svpct": 0.905,
+"so": 2,
+"toi": 38940
+}
+},
+{
+"rank": 6,
+"player_id": 8100005,
+"first_name": "Igor",
+"last_name": "Shesterkin",
+"position_code": "G",
+"team_abbrev": "NYR",
+"headshot_url": "",
+"rookie": false,
+"stats": {
+"gp": 21,
+"gs": 21,
+"w": 11,
+"l": 8,
+"otl": 2,
+"sa": 588,
+"sv": 544,
+"ga": 44,
+"gaa": 2.24,
+"svpct": 0.925,
+"so": 2,
+"toi": 74340
+}
+}
+]
+}
