@@ -11,6 +11,8 @@ information all the Watchy apps share. The apps themselves are in their own repo
 | [watchy-app](https://github.com/htv-watchy/watchy-app) | Flutter desktop app (`mac/`: macOS, Windows, Linux), with mobile to come |
 
 ## In this repo
+- [site/](site/README.md): the docs site at [htv.zuxi.me](https://htv.zuxi.me): downloads, install and
+  setup guides, htv server setup and release paths, published to GitHub Pages.
 - [APPS.md](APPS.md): how to install and use the apps. The release notes in watchy-tv and
   watchy-app link here.
 - [docs/pi-auth-service.md](docs/pi-auth-service.md): the shared sign-in contract (v2). The contract and the

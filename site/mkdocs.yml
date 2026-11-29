@@ -1,0 +1,76 @@
+site_name: Watchy docs
+site_url: https://htv.zuxi.me/
+site_description: Install and set up Watchy on phones, computers and TVs, and run the htv stream server.
+repo_url: https://github.com/htv-watchy/watchy
+repo_name: htv-watchy/watchy
+edit_uri: edit/main/site/docs/
+copyright: Watchy · htv-watchy
+
+theme:
+  name: material
+  logo: assets/brand/app-icon.svg
+  favicon: assets/brand/app-icon.svg
+  font: false
+  palette:
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+  features:
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - content.code.copy
+    - search.highlight
+
+extra_css:
+  - stylesheets/watchy.css
+
+extra_javascript:
+  - javascripts/downloads.js
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.highlight
+  - pymdownx.inlinehilite
+  - pymdownx.snippets:
+      base_path: [includes]
+      auto_append: [links.md]
+      check_paths: true
+
+nav:
+  - Home: index.md
+  - Downloads:
+      - Computers: downloads/index.md
+      - Phones: downloads/mobile.md
+      - TVs: downloads/tv.md
+  - Watch:
+      - Install the apps: watch/install.md
+      - Use Watchy: watch/using.md
+      - Updates: watch/updates.md
+      - Troubleshooting: watch/troubleshooting.md
+  - Servers:
+      - Run htv: server/htv.md
+      - Jellyfin and IPTV apps: server/clients.md
+      - Home server deploys: server/deploys.md
+  - Releases:
+      - Release and update paths: releases/index.md
