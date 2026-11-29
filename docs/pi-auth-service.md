@@ -89,6 +89,8 @@ Made by Marcus on 2026-11-28:
   `ANDROID_PACKAGE`, `ANDROID_CERT_SHA256`, `HTV_USERS` (optional, imported once),
   `RESEND_API_KEY` (Resend API key; empty turns email off, and the email routes answer
   **503**) and `MAIL_FROM` (default `Watchy <noreply@notifications.zuxi.me>`).
+  Game previews ([game-previews.md](game-previews.md)): `ANTHROPIC_API_KEY` (empty turns them
+  off), `PREVIEWS_MONTHLY_BUDGET_USD` (default `10`) and `PREVIEWS_DAILY_LIMIT` (default `150`).
   During the move to watchy.zuxi.me: `LEGACY_ORIGIN` (the old origin, `https://key.zuxi.me`;
   empty, the default, turns the move off) and `LEGACY_RP_ID` (default: its host). See
   [Moving to watchy.zuxi.me](#moving-to-watchyzuxime).
@@ -117,7 +119,7 @@ must pass it through (Caddy does by default).
 - **Reverse proxy on watchy.zuxi.me** sends these to `http://key:8790`, and everything else to
   the website: `/auth/key`, `/auth/health`, `/api/health`, `/api/me`, `/api/me/*`, `/api/authorize`,
   `/api/setup`, `/api/password*`, `/api/passkey*`, `/api/token`, `/api/refresh`,
-  `/api/signout`, `/api/device*`, `/api/email/*`, `/api/admin/*`, `/api/remote/*` (WebSocket
+  `/api/signout`, `/api/device*`, `/api/email/*`, `/api/admin/*`, `/api/previews`, `/api/remote/*` (WebSocket
   upgrades on `/api/remote/ws`) and `/.well-known/{apple-app-site-association,assetlinks.json,webauthn}`.
   `key.zuxi.me` keeps going to `http://key:8790` for all paths until it is retired.
 - **Two RP IDs.** New passkeys are made for the RP ID of the host serving the ceremony

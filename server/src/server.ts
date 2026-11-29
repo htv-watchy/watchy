@@ -38,6 +38,7 @@ if (users.length === 1 && !users.some((u) => u.is_admin)) {
 if (!config.resendApiKey) log("mail.off", { reason: "RESEND_API_KEY is not set" }, "warn");
 
 const app = createApp({ config, store, log });
+const stopPreviews = app.previews.start();
 store.sweep();
 const sweeper = setInterval(() => store.sweep(), 10 * 60 * 1000);
 sweeper.unref();
@@ -51,6 +52,7 @@ server.on("upgrade", app.relay.upgrade);
 
 const stop = () => {
   app.relay.close();
+  stopPreviews();
   server.close(() => {
     store.close();
     process.exit(0);

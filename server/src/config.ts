@@ -24,6 +24,12 @@ export type Config = {
   /** Resend API key. Empty: email is off (sign-up, email verification and recovery answer 503). */
   resendApiKey: string;
   mailFrom: string;
+  /** Anthropic API key for game previews. Empty: previews are off (games have no description). */
+  anthropicApiKey: string;
+  /** Most preview model calls a day (PREVIEWS_DAILY_LIMIT, default 150). */
+  previewsDailyLimit: number;
+  /** No preview model calls once this month's spend reaches this, in USD (PREVIEWS_MONTHLY_BUDGET_USD, default 10). */
+  previewsMonthlyBudget: number;
 };
 
 const list = (v: string | undefined) =>
@@ -58,5 +64,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     htvUsers: env.HTV_USERS ?? "",
     resendApiKey: (env.RESEND_API_KEY ?? "").trim(),
     mailFrom: (env.MAIL_FROM ?? "").trim() || "Watchy <noreply@notifications.zuxi.me>",
+    anthropicApiKey: (env.ANTHROPIC_API_KEY ?? "").trim(),
+    previewsDailyLimit: Math.max(0, Math.floor(Number(env.PREVIEWS_DAILY_LIMIT ?? "150"))) || 150,
+    previewsMonthlyBudget: Number(env.PREVIEWS_MONTHLY_BUDGET_USD) > 0 ? Number(env.PREVIEWS_MONTHLY_BUDGET_USD) : 10,
   };
 }
