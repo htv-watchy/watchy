@@ -1,0 +1,107 @@
+{
+"team": "EDM",
+"season": 20262027,
+"game_type": 2,
+"boards": [
+{
+"id": "leaders.skaters.points",
+"entry": {
+"rank": "1",
+"position": 1,
+"player_id": 8478402,
+"first_name": "Connor",
+"last_name": "McDavid",
+"full_name": "Connor McDavid",
+"position_code": "C",
+"team_abbrev": "EDM",
+"value": 62,
+"headshot_url": "",
+"team_logo_url": ""
+}
+},
+{
+"id": "leaders.skaters.goals",
+"entry": {
+"rank": "1",
+"position": 1,
+"player_id": 8477934,
+"first_name": "Leon",
+"last_name": "Draisaitl",
+"full_name": "Leon Draisaitl",
+"position_code": "C",
+"team_abbrev": "EDM",
+"value": 25,
+"headshot_url": "",
+"team_logo_url": ""
+}
+},
+{
+"id": "leaders.skaters.assists",
+"entry": {
+"rank": "1",
+"position": 1,
+"player_id": 8478402,
+"first_name": "Connor",
+"last_name": "McDavid",
+"full_name": "Connor McDavid",
+"position_code": "C",
+"team_abbrev": "EDM",
+"value": 46,
+"headshot_url": "",
+"team_logo_url": ""
+}
+},
+{
+"id": "leaders.skaters.plusminus",
+"entry": {
+"rank": "1",
+"position": 1,
+"player_id": 8478402,
+"first_name": "Connor",
+"last_name": "McDavid",
+"full_name": "Connor McDavid",
+"position_code": "C",
+"team_abbrev": "EDM",
+"value": 26,
+"headshot_url": "",
+"team_logo_url": ""
+}
+},
+{
+"id": "leaders.defense.points",
+"entry": {
+"rank": "1",
+"position": 1,
+"player_id": 8480803,
+"first_name": "Evan",
+"last_name": "Bouchard",
+"full_name": "Evan Bouchard",
+"position_code": "D",
+"team_abbrev": "EDM",
+"value": 45,
+"headshot_url": "",
+"team_logo_url": ""
+}
+},
+{
+"id": "leaders.goalies.shutouts",
+"entry": {
+"rank": "T2",
+"position": 3,
+"player_id": 8477992,
+"first_name": "Tristan",
+"last_name": "Jarry",
+"full_name": "Tristan Jarry",
+"position_code": "G",
+"team_abbrev": "EDM",
+"value": 2,
+"headshot_url": "",
+"team_logo_url": ""
+}
+},
+{
+"id": "leaders.rookies.points",
+"entry": null
+}
+]
+}
