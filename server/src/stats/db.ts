@@ -76,17 +76,47 @@ CREATE TABLE IF NOT EXISTS stats_games (
   attempts INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS stats_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS stats_endpoints (
+  name TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,
+  url TEXT NOT NULL,
+  pages INTEGER NOT NULL DEFAULT 0,
+  rows INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'ok',
+  ms INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS stats_page_cache (
+  url TEXT PRIMARY KEY,
+  hash TEXT NOT NULL,
+  rows INTEGER NOT NULL,
+  fetched_at INTEGER NOT NULL
+);
 `;
 
+/** Columns added after the first release, added in place so an existing stats.db keeps its data. */
+const MIGRATIONS: [table: string, column: string, type: string][] = [
+  ["stats_runs", "requests_skipped", "INTEGER NOT NULL DEFAULT 0"],
+  ["stats_runs", "unchanged_rows", "INTEGER NOT NULL DEFAULT 0"],
+  ["stats_runs", "duration_ms", "INTEGER"],
+  ["stats_run_items", "unchanged_rows", "INTEGER NOT NULL DEFAULT 0"],
+  ["stats_run_items", "pages_unchanged", "INTEGER NOT NULL DEFAULT 0"],
+  ["stats_games", "away", "TEXT"],
+  ["stats_games", "home", "TEXT"],
+];
+
 export type Row = Record<string, unknown>;
-export type Counts = { rows: number; new_rows: number; changed_rows: number };
+export type Counts = { rows: number; new_rows: number; changed_rows: number; unchanged_rows?: number };
+export type Endpoint = { name: string; kind: string; url: string; pages: number; rows: number; status: string; ms: number; updated_at: number };
 
 export type RunRow = {
   id: number; trigger: string; scope: string; started_at: number; finished_at: number | null; status: string;
-  requests: number; tables: number; rows: number; new_rows: number; changed_rows: number; failures: number; error: string | null;
+  requests: number; requests_skipped: number; tables: number; rows: number; new_rows: number; changed_rows: number; unchanged_rows: number;
+  failures: number; error: string | null; duration_ms: number | null;
 };
 export type RunItem = {
-  run_id: number; name: string; rows: number; expected: number | null; new_rows: number; changed_rows: number; pages: number; error: string | null;
+  run_id: number; name: string; rows: number; expected: number | null; new_rows: number; changed_rows: number; unchanged_rows: number;
+  pages: number; pages_unchanged: number; error: string | null;
 };
 export type LeaderRow = {
   board: string; season: number; game_type: number; position: number; rank: string; player_id: number;
@@ -119,6 +149,10 @@ export function openStatsDb(path: string, now: () => number = Date.now) {
   db.exec("PRAGMA busy_timeout = 5000");
   if (path !== ":memory:") db.exec("PRAGMA journal_mode = WAL");
   db.exec(SCHEMA);
+  for (const [table, column, type] of MIGRATIONS) {
+    const have = (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).some((r) => r.name === column);
+    if (!have) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+  }
 
   const columnsOf = (table: string) =>
     new Set((db.prepare(`PRAGMA table_info(${quote(table)})`).all() as { name: string }[]).map((r) => r.name));
@@ -149,7 +183,7 @@ export function openStatsDb(path: string, now: () => number = Date.now) {
 
   /** Writes rows into a report table and counts the new and changed ones. */
   function upsertReport(name: string, entity: string, report: string, level: string, rows: Keyed[], runId: number): Counts {
-    const counts: Counts = { rows: rows.length, new_rows: 0, changed_rows: 0 };
+    const counts: Counts = { rows: rows.length, new_rows: 0, changed_rows: 0, unchanged_rows: 0 };
     if (!rows.length) return counts;
     ensureTable(name, entity, report, level, rows.map((r) => r.row));
     const t = now();
@@ -159,7 +193,10 @@ export function openStatsDb(path: string, now: () => number = Date.now) {
       for (const r of rows) {
         const hash = rowHash(r.row);
         const old = prev.get(r.key) as { _hash: string } | undefined;
-        if (old?._hash === hash) continue;
+        if (old?._hash === hash) {
+          counts.unchanged_rows = (counts.unchanged_rows ?? 0) + 1;
+          continue;
+        }
         if (old) counts.changed_rows++;
         else counts.new_rows++;
         const cols = Object.keys(r.row).map(safeColumn);
@@ -180,7 +217,7 @@ export function openStatsDb(path: string, now: () => number = Date.now) {
 
   /** Replaces one board (board, season, game type) and counts the new and changed rows. */
   function replaceBoard(board: string, season: number, gameType: number, rows: Omit<LeaderRow, "board" | "season" | "game_type">[], runId: number): Counts {
-    const counts: Counts = { rows: rows.length, new_rows: 0, changed_rows: 0 };
+    const counts: Counts = { rows: rows.length, new_rows: 0, changed_rows: 0, unchanged_rows: 0 };
     const t = now();
     const old = new Map((db.prepare("SELECT player_id, _hash, _first_seen FROM leaders WHERE board = ? AND season = ? AND game_type = ?")
       .all(board, season, gameType) as { player_id: number; _hash: string; _first_seen: number }[]).map((r) => [r.player_id, r]));
@@ -195,6 +232,7 @@ export function openStatsDb(path: string, now: () => number = Date.now) {
         const before = old.get(r.player_id);
         if (!before) counts.new_rows++;
         else if (before._hash !== hash) counts.changed_rows++;
+        else counts.unchanged_rows = (counts.unchanged_rows ?? 0) + 1;
         ins.run(board, season, gameType, r.position, r.rank, r.player_id, r.first_name, r.last_name, r.full_name, r.position_code,
           r.sweater_number, r.team_id, r.team_abbrev, r.team_name, r.value, r.headshot_url, r.team_logo_url, hash,
           before?._first_seen ?? t, t, runId);
@@ -226,19 +264,34 @@ export function openStatsDb(path: string, now: () => number = Date.now) {
       return Number(db.prepare("INSERT INTO stats_runs (trigger, scope, started_at) VALUES (?, ?, ?)").run(trigger, scope, now()).lastInsertRowid);
     },
     item(runId: number, i: Omit<RunItem, "run_id">) {
-      db.prepare(`INSERT OR REPLACE INTO stats_run_items (run_id, name, rows, expected, new_rows, changed_rows, pages, error)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(runId, i.name, i.rows, i.expected, i.new_rows, i.changed_rows, i.pages, i.error);
+      db.prepare(`INSERT OR REPLACE INTO stats_run_items (run_id, name, rows, expected, new_rows, changed_rows, unchanged_rows, pages, pages_unchanged, error)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(runId, i.name, i.rows, i.expected, i.new_rows, i.changed_rows, i.unchanged_rows, i.pages, i.pages_unchanged, i.error);
     },
-    finishRun(runId: number, requests: number, error: string | null): RunRow {
+    finishRun(runId: number, requests: number, skipped: number, error: string | null): RunRow {
       const s = db.prepare(`SELECT COUNT(*) AS tables, COALESCE(SUM(rows),0) AS rows, COALESCE(SUM(new_rows),0) AS new_rows,
-        COALESCE(SUM(changed_rows),0) AS changed_rows, COALESCE(SUM(error IS NOT NULL),0) AS failures FROM stats_run_items WHERE run_id = ?`)
-        .get(runId) as { tables: number; rows: number; new_rows: number; changed_rows: number; failures: number };
+        COALESCE(SUM(changed_rows),0) AS changed_rows, COALESCE(SUM(unchanged_rows),0) AS unchanged_rows,
+        COALESCE(SUM(error IS NOT NULL),0) AS failures FROM stats_run_items WHERE run_id = ?`)
+        .get(runId) as { tables: number; rows: number; new_rows: number; changed_rows: number; unchanged_rows: number; failures: number };
       const status = error ? "failed" : s.failures ? "partial" : "ok";
-      db.prepare(`UPDATE stats_runs SET finished_at = ?, status = ?, requests = ?, tables = ?, rows = ?, new_rows = ?, changed_rows = ?,
-        failures = ?, error = ? WHERE id = ?`)
-        .run(now(), status, requests, s.tables, s.rows, s.new_rows, s.changed_rows, s.failures, error, runId);
+      const t = now();
+      db.prepare(`UPDATE stats_runs SET finished_at = ?, status = ?, requests = ?, requests_skipped = ?, tables = ?, rows = ?, new_rows = ?,
+        changed_rows = ?, unchanged_rows = ?, failures = ?, error = ?, duration_ms = ? - started_at WHERE id = ?`)
+        .run(t, status, requests, skipped, s.tables, s.rows, s.new_rows, s.changed_rows, s.unchanged_rows, s.failures, error, t, runId);
       return db.prepare("SELECT * FROM stats_runs WHERE id = ?").get(runId) as RunRow;
     },
+    /** The endpoint manifest: every feed request the collector makes, with its last result. */
+    endpoint(e: Omit<Endpoint, "updated_at">) {
+      db.prepare(`INSERT INTO stats_endpoints (name, kind, url, pages, rows, status, ms, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(name) DO UPDATE SET kind = excluded.kind, url = excluded.url, pages = excluded.pages, rows = excluded.rows,
+          status = excluded.status, ms = excluded.ms, updated_at = excluded.updated_at`)
+        .run(e.name, e.kind, e.url, e.pages, e.rows, e.status, e.ms, now());
+    },
+    endpoints: () => db.prepare("SELECT * FROM stats_endpoints ORDER BY kind, name").all() as Endpoint[],
+    /** The page cache: a hash of each page's rows, so a page that hasn't changed is not written again. */
+    pageHash: (url: string) => (db.prepare("SELECT hash FROM stats_page_cache WHERE url = ?").get(url) as { hash: string } | undefined)?.hash,
+    setPageHash: (url: string, hash: string, rows: number) =>
+      void db.prepare("INSERT OR REPLACE INTO stats_page_cache (url, hash, rows, fetched_at) VALUES (?, ?, ?, ?)").run(url, hash, rows, now()),
     runs: (limit = 20) => db.prepare("SELECT * FROM stats_runs ORDER BY id DESC LIMIT ?").all(limit) as RunRow[],
     run: (id: number) => db.prepare("SELECT * FROM stats_runs WHERE id = ?").get(id) as RunRow | undefined,
     runItems: (id: number) => db.prepare("SELECT * FROM stats_run_items WHERE run_id = ? ORDER BY name").all(id) as RunItem[],
@@ -271,21 +324,18 @@ export function openStatsDb(path: string, now: () => number = Date.now) {
     getMeta: (k: string) => (db.prepare("SELECT value FROM stats_meta WHERE key = ?").get(k) as { value: string } | undefined)?.value,
     setMeta: (k: string, v: string) => void db.prepare("INSERT OR REPLACE INTO stats_meta (key, value) VALUES (?, ?)").run(k, v),
     games: {
-      seen(g: { id: number; date: string; type: number; state: string }, final: boolean) {
-        db.prepare(`INSERT INTO stats_games (game_id, date, game_type, state, seen_final_at) VALUES (?, ?, ?, ?, ?)
-          ON CONFLICT(game_id) DO UPDATE SET state = excluded.state,
+      seen(g: { id: number; date: string; type: number; state: string; away: string; home: string }, final: boolean) {
+        db.prepare(`INSERT INTO stats_games (game_id, date, game_type, state, seen_final_at, away, home) VALUES (?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(game_id) DO UPDATE SET state = excluded.state, away = excluded.away, home = excluded.home,
             seen_final_at = COALESCE(stats_games.seen_final_at, excluded.seen_final_at)`)
-          .run(g.id, g.date, g.type, g.state, final ? now() : null);
+          .run(g.id, g.date, g.type, g.state, final ? now() : null, g.away, g.home);
       },
       due: (before: number, maxAttempts: number) =>
         db.prepare(`SELECT * FROM stats_games WHERE seen_final_at IS NOT NULL AND seen_final_at <= ? AND pulled_at IS NULL AND attempts < ?
-          ORDER BY seen_final_at`).all(before, maxAttempts) as { game_id: number; date: string; game_type: number }[],
+          ORDER BY seen_final_at`).all(before, maxAttempts) as { game_id: number; date: string; game_type: number; away: string | null; home: string | null }[],
       pulled: (id: number, ok: boolean) =>
         void db.prepare(`UPDATE stats_games SET attempts = attempts + 1, pulled_at = CASE WHEN ? THEN ? ELSE pulled_at END WHERE game_id = ?`)
           .run(ok ? 1 : 0, now(), id),
-      /** True when every game on that date has been pulled. */
-      dateDone: (date: string) =>
-        (db.prepare("SELECT COUNT(*) AS n FROM stats_games WHERE date = ? AND pulled_at IS NULL").get(date) as { n: number }).n === 0,
     },
     /** Read-only SQL for the admin CLI (a separate read-only connection). */
     close: () => db.close(),

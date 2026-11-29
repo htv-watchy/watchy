@@ -57,7 +57,7 @@ Env (all in the contract): `HTV_SECRET` (required), `HTV_BASE_URL`, `PUBLIC_ORIG
 `ANDROID_CERT_SHA256`, `HTV_USERS`, `RESEND_API_KEY` (empty turns email off), `MAIL_FROM`
 (default `Watchy <noreply@notifications.zuxi.me>`), `ANTHROPIC_API_KEY` (game previews; empty turns
 them off), `PREVIEWS_MONTHLY_BUDGET_USD` (default 10), `PREVIEWS_DAILY_LIMIT` (default 150). NHL stats: `STATS_DB` (default `/data/stats.db`), `STATS_CATEGORIES`,
-`STATS_SCHEDULE` (default off), `STATS_NIGHTLY_HOUR_UTC` (default 10), `STATS_GAP_MS` (default 1500); see [`../docs/nhl-stats.md`](../docs/nhl-stats.md). During the move to watchy.zuxi.me: `LEGACY_ORIGIN`
+`STATS_SCHEDULE` (default off), `STATS_NIGHTLY_HOUR_UTC` (default 10), `STATS_GAP_MS` (default 1000); see [`../docs/nhl-stats.md`](../docs/nhl-stats.md). During the move to watchy.zuxi.me: `LEGACY_ORIGIN`
 and `LEGACY_RP_ID` (see the contract → Moving to watchy.zuxi.me).
 
 ## Admin CLI

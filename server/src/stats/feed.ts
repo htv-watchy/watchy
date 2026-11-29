@@ -18,7 +18,7 @@ export type FeedOptions = {
   fetch?: Fetch;
   sleep?: Sleep;
   now?: () => number;
-  /** Least time between two requests (STATS_GAP_MS, default 1500). */
+  /** Least time between two requests (STATS_GAP_MS, default 1000). */
   gapMs?: number;
   /** Retries after a 429, a 5xx or a network error (default 3). */
   retries?: number;
@@ -36,7 +36,7 @@ export function createFeed(opts: FeedOptions = {}) {
   const fetchFn: Fetch = opts.fetch ?? ((u, i) => fetch(u, i));
   const sleep: Sleep = opts.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
   const now = opts.now ?? Date.now;
-  const gap = opts.gapMs ?? 1500;
+  const gap = opts.gapMs ?? 1000;
   const retries = opts.retries ?? 3;
   const etags = new Map<string, { etag: string; body: unknown }>();
   let last = 0;
