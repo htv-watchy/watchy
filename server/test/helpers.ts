@@ -14,7 +14,7 @@ export const SECRET = "s3cr3t-stream-path";
 export function setup(env: Record<string, string> = {}, extra: { mailer?: Mailer } = {}) {
   let t = Date.parse("2026-11-28T12:00:00Z");
   const clock = { now: () => t, advance: (ms: number) => void (t += ms) };
-  const config = loadConfig({ HTV_SECRET: SECRET, ...env });
+  const config = loadConfig({ HTV_SECRET: SECRET, STATS_DB: ":memory:", ...env });
   const store = openStore(":memory:", clock.now);
   const lines: string[] = [];
   const log = (event: string, fields: Record<string, unknown> = {}) => void lines.push(JSON.stringify({ event, ...fields }));

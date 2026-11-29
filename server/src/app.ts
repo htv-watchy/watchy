@@ -22,6 +22,8 @@ import { registerPreviews } from "./routes/previews.ts";
 import { createPreviews, type Previews } from "./previews/service.ts";
 import { createWriter } from "./previews/writer.ts";
 import { AVATAR_MAX_BYTES } from "./profile.ts";
+import { registerStats } from "./routes/stats.ts";
+import { createStats, type Stats } from "./stats/service.ts";
 
 export type AppOptions = {
   config: Config;
@@ -37,6 +39,8 @@ export type AppOptions = {
   relayTiming?: RelayTiming;
   /** Game previews (docs/game-previews.md). Defaults to the real service, off without ANTHROPIC_API_KEY. */
   previews?: Previews;
+  /** NHL stats collector (docs/nhl-stats.md). Defaults to the real one on STATS_DB. */
+  stats?: Stats;
 };
 
 /** Routes that use a bearer token or no credentials: open to every origin (Tizen and other web clients). */
@@ -126,6 +130,8 @@ export function createApp(opts: AppOptions) {
     monthlyBudget: opts.config.previewsMonthlyBudget,
   });
   registerPreviews(app, ctx, previews);
+  const stats = opts.stats ?? createStats({ config: opts.config, log: ctx.log, now });
+  registerStats(app, ctx, stats);
 
   app.notFound((c) => err(c, 404, "Not found."));
   app.onError((e, c) => {
@@ -133,6 +139,6 @@ export function createApp(opts: AppOptions) {
     return err(c, 500, "Something went wrong. Try again.");
   });
 
-  return Object.assign(app, { ctx, previews, relay: createRelay(ctx, opts.relayTiming) });
+  return Object.assign(app, { ctx, previews, stats, relay: createRelay(ctx, opts.relayTiming) });
 }
 

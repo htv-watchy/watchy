@@ -44,6 +44,10 @@ services:
       # Game previews (docs/game-previews.md). ANTHROPIC_API_KEY comes in through env_file, like
       # RESEND_API_KEY, so it never sits in this file. Empty: previews are off.
       PREVIEWS_MONTHLY_BUDGET_USD: ${PREVIEWS_MONTHLY_BUDGET_USD:-10}
+      # NHL stats (docs/nhl-stats.md): pulled into /data/stats.db. Off until STATS_SCHEDULE=on; pull by hand with
+      #   docker exec key node src/admin.ts stats-pull
+      STATS_SCHEDULE: ${STATS_SCHEDULE:-off}
+      STATS_CATEGORIES: ${STATS_CATEGORIES:-leaders,skater,goalie,team,games}
       # HTV_USERS (optional) comes in through env_file: user:bcrypt-hash pairs, comma-separated,
       # imported once on first start. In .env every $ in a hash must be written $$. Easier:
       # copy the list into the volume and run

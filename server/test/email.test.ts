@@ -318,7 +318,7 @@ test("pages: /signup, /recover and the links on /login", async () => {
 
 test("admin CLI: make-admin, allow, disallow, allowlist", async () => {
   const store = openStore(":memory:");
-  const config = loadConfig({ HTV_SECRET: "x" });
+  const config = loadConfig({ HTV_SECRET: "x", STATS_DB: ":memory:" });
   const out: string[] = [];
   const io = { out: (l: string) => void out.push(l), err: (l: string) => void out.push("ERR " + l), readPassword: async () => "", readFile: () => "" };
   const run = (...a: string[]) => runAdmin(a, store, config, createPasswords(4), io);

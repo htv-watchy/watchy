@@ -30,6 +30,16 @@ export type Config = {
   previewsDailyLimit: number;
   /** No preview model calls once this month's spend reaches this, in USD (PREVIEWS_MONTHLY_BUDGET_USD, default 10). */
   previewsMonthlyBudget: number;
+  /** The NHL stats database (STATS_DB, default /data/stats.db). docs/nhl-stats.md. */
+  statsDb: string;
+  /** Which boards and tables to pull (STATS_CATEGORIES; default: all). */
+  statsCategories: string | undefined;
+  /** Pull after each final and nightly (STATS_SCHEDULE=on). Off by default: pulls are manual. */
+  statsSchedule: boolean;
+  /** UTC hour of the nightly catch-up (STATS_NIGHTLY_HOUR_UTC, default 10, about 5 AM Eastern). */
+  statsNightlyHourUtc: number;
+  /** Least time between two NHL requests, in ms (STATS_GAP_MS, default 1500). */
+  statsGapMs: number;
 };
 
 const list = (v: string | undefined) =>
@@ -67,5 +77,10 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     anthropicApiKey: (env.ANTHROPIC_API_KEY ?? "").trim(),
     previewsDailyLimit: Math.max(0, Math.floor(Number(env.PREVIEWS_DAILY_LIMIT ?? "150"))) || 150,
     previewsMonthlyBudget: Number(env.PREVIEWS_MONTHLY_BUDGET_USD) > 0 ? Number(env.PREVIEWS_MONTHLY_BUDGET_USD) : 10,
+    statsDb: (env.STATS_DB ?? "").trim() || "/data/stats.db",
+    statsCategories: (env.STATS_CATEGORIES ?? "").trim() || undefined,
+    statsSchedule: /^(on|1|true|yes)$/i.test((env.STATS_SCHEDULE ?? "").trim()),
+    statsNightlyHourUtc: (() => { const h = Number(env.STATS_NIGHTLY_HOUR_UTC ?? "10"); return Number.isInteger(h) && h >= 0 && h < 24 ? h : 10; })(),
+    statsGapMs: Math.max(250, Number(env.STATS_GAP_MS) || 1500),
   };
 }
