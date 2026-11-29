@@ -670,6 +670,9 @@ class AccountButton extends StatelessWidget {
 /// [solid] gives it the page colour and a bottom rule (scrolled, Guide).
 class DesktopHeader extends StatelessWidget {
   final bool home, solid;
+  /// The Stats tab is selected (Home and Guide aren't).
+  final bool stats;
+  final VoidCallback? onStats;
   final String? error, updateLabel, username;
   final VoidCallback onHome, onGuide, onRefresh, onSettings, onSignOut, onUpdate;
   final AccountSync? account;
@@ -683,6 +686,8 @@ class DesktopHeader extends StatelessWidget {
     required this.onSettings,
     required this.onSignOut,
     required this.onUpdate,
+    this.stats = false,
+    this.onStats,
     this.error,
     this.updateLabel,
     this.username,
@@ -723,8 +728,9 @@ class DesktopHeader extends StatelessWidget {
               child: GestureDetector(onTap: onHome, child: const MouseRegion(cursor: SystemMouseCursors.click, child: Wordmark(size: 30))),
             ),
             const SizedBox(width: 28),
-            TopNavTab(label: 'Home', selected: home, onTap: onHome),
-            TopNavTab(label: 'Guide', selected: !home, onTap: onGuide),
+            TopNavTab(label: 'Home', selected: home && !stats, onTap: onHome),
+            TopNavTab(label: 'Guide', selected: !home && !stats, onTap: onGuide),
+            if (onStats != null) TopNavTab(label: 'Stats', selected: stats, onTap: onStats!),
             const SizedBox(width: 16),
             Expanded(
               child: error == null

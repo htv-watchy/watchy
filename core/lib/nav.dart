@@ -18,14 +18,18 @@ enum FormFactor {
   bool get touch => this != desktop;
 }
 
-/// The three phone and tablet destinations, in bottom nav order (Shell's tab index).
-const navTabs = [('Home', Ph.home), ('Guide', Ph.guide), ('Settings', Ph.settings)];
+/// The Shell's tab ids: Home 0, Guide 1, Settings 2 (a dialog on desktop), Stats 3.
+const homeTab = 0, guideTab = 1, settingsTab = 2, statsTab = 3;
+
+/// The phone and tablet destinations, in bottom nav order: (label, icon, Shell tab id).
+const navTabs = [('Home', Ph.home, homeTab), ('Guide', Ph.guide, guideTab), ('Stats', Ph.stats, statsTab), ('Settings', Ph.settings, settingsTab)];
 
 /// Phone and tablet bottom nav: a floating rounded pill, inset 16 from the sides and above the
 /// bottom safe area, at most 420 wide. The Shell's Scaffold uses `extendBody`, so content scrolls
 /// behind it; scroll views add `MediaQuery.paddingOf(context).bottom` so their last row clears it.
 /// Selected: text icon and label with a 4×24 accent bar; rest: dim.
 class BottomNav extends StatelessWidget {
+  /// The selected Shell tab id ([homeTab], [guideTab], [statsTab], [settingsTab]).
   final int selected;
   final ValueChanged<int> onSelect;
   const BottomNav({super.key, required this.selected, required this.onSelect});
@@ -55,7 +59,7 @@ class BottomNav extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
               child: Row(children: [
-                for (final (i, (label, icon)) in navTabs.indexed) Expanded(child: _NavItem(label: label, icon: icon, selected: i == selected, onTap: () => onSelect(i))),
+                for (final (label, icon, id) in navTabs) Expanded(child: _NavItem(label: label, icon: icon, selected: id == selected, onTap: () => onSelect(id))),
               ]),
             ),
           ),

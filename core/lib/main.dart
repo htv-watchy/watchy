@@ -22,6 +22,8 @@ import 'remote_control.dart';
 import 'remote_ui.dart';
 import 'settings.dart';
 import 'setup.dart';
+import 'stats.dart';
+import 'stats_view.dart';
 import 'updater.dart';
 import 'icons.dart';
 import 'ui.dart';
@@ -166,6 +168,10 @@ class _ShellState extends State<Shell> {
   bool _scrolled = false;
   AppLifecycleListener? _life;
   RemoteControl? _remote;
+  /// The Stats page: its client, a Refresh signal and (phone) whether its full table is open.
+  late final StatsClient _stats = StatsClient(client: widget.api.auth.client, token: () => widget.api.token);
+  final _statsReload = ValueNotifier(0);
+  bool _statsTable = false;
 
   @override
   void initState() {
@@ -209,6 +215,7 @@ class _ShellState extends State<Shell> {
     _tick?.cancel();
     _updates?.cancel();
     _life?.dispose();
+    _statsReload.dispose();
     if (widget.remote == null) _remote?.dispose();
     super.dispose();
   }
@@ -230,6 +237,7 @@ class _ShellState extends State<Shell> {
   }
 
   Future<void> _load() async {
+    if (_tab == statsTab) _statsReload.value++;
     try {
       // Game descriptions refresh with the guide; a failed call shows none (never throws).
       final pv = widget.api.previews();
@@ -292,12 +300,15 @@ class _ShellState extends State<Shell> {
       final shell = _touchShell(form, live);
       return updaterSupported() ? DesktopShortcuts(actions: _desktopActions.copyWith(settings: () => setState(() => _tab = 2)), child: shell) : shell;
     }
-    final home = _tab != 1; // Settings (2) is a dialog on desktop: show Home
+    final stats = _tab == statsTab;
+    final home = _tab != 1 && !stats; // Settings (2) is a dialog on desktop: show Home
     // Header (website `.topnav`): floats over the Home hero with a fade behind it, solid once the page
     // scrolls and on Guide.
     final solid = !home || _scrolled || live == null || live.isEmpty;
     final header = DesktopHeader(
       home: home,
+      stats: stats,
+      onStats: () => setState(() => _tab = statsTab),
       solid: solid,
       error: _error,
       updateLabel: _update == null ? null : 'Update to ${_update!.version}',
@@ -310,7 +321,9 @@ class _ShellState extends State<Shell> {
       onSettings: _settings,
       onSignOut: () => widget.onSignOut(null),
     );
-    final Widget body = live == null
+    final Widget body = stats
+        ? _statsView()
+        : live == null
         ? Center(child: CircularProgressIndicator(color: c.accent))
         : _tab == 1
             ? GuideView(channels: _channels!, programmes: _guide, onPlay: _play)
@@ -335,6 +348,14 @@ class _ShellState extends State<Shell> {
     );
   }
 
+  Widget _statsView() => StatsView(
+        client: _stats,
+        favourite: widget.api.account.favouriteTeam,
+        reload: _statsReload,
+        onTableChanged: (v) => setState(() => _statsTable = v),
+        onSignedOut: widget.onSignOut,
+      );
+
   // Home re-reads the favourite team when the dialog closes.
   void _settings() => showSettings(context, widget.api.prefs, username: widget.api.username, account: widget.api.account, onSignOut: () => widget.onSignOut(null)).then((_) {
         if (mounted) setState(() {});
@@ -355,8 +376,11 @@ class _ShellState extends State<Shell> {
   Widget _touchShell(FormFactor form, List<Game>? live) {
     final c = context.c;
     final settings = _tab == 2;
+    final stats = _tab == statsTab;
     final body = settings
         ? SettingsView(prefs: widget.api.prefs, username: widget.api.username, account: widget.api.account, onSignOut: () => widget.onSignOut(null))
+        : stats
+        ? _statsView()
         : live == null
             ? Center(child: CircularProgressIndicator(color: c.accent))
             : RefreshIndicator(
@@ -370,13 +394,14 @@ class _ShellState extends State<Shell> {
       body: SafeArea(
         bottom: false,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          if (!(settings && form == FormFactor.phone))
+          // The phone Settings tab and the phone stats table have their own title bars.
+          if (!((settings || (stats && _statsTable)) && form == FormFactor.phone))
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 8, 8, 6),
               child: Row(children: [
                 const Wordmark(size: 26),
                 const Spacer(),
-                if (_error != null && !settings) Flexible(child: Text(_error!, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.type.bodyS.copyWith(color: c.error))),
+                if (_error != null && !settings && !stats) Flexible(child: Text(_error!, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.type.bodyS.copyWith(color: c.error))),
                 // Desktop windows narrower than 1100 get this layout too: a mouse can't pull to refresh,
                 // so they keep the Refresh button. Sideloaded iOS and Android builds show the update button too.
                 if (updaterSupported() && !settings) IconButton(tooltip: 'Refresh', onPressed: _load, icon: Icon(Ph.retry, color: c.dim, size: 24)),
@@ -405,7 +430,7 @@ class _ShellState extends State<Shell> {
       ),
       // Floating pill: content scrolls behind it (scroll views pad by MediaQuery's bottom padding).
       extendBody: true,
-      bottomNavigationBar: BottomNav(selected: _tab, onSelect: (i) => setState(() => _tab = i)),
+      bottomNavigationBar: BottomNav(selected: _tab, onSelect: (i) => setState(() { _tab = i; _statsTable = false; })),
     );
   }
 }

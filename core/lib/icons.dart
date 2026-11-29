@@ -38,4 +38,9 @@ abstract final class Ph {
   static const minus = IconData(0xe32a, fontFamily: _f); // minus
   static const plus = IconData(0xe3d4, fontFamily: _f); // plus
   static const dropdown = IconData(0xe136, fontFamily: _f); // caret-down
+  static const stats = IconData(0xed62, fontFamily: _f); // ranking
+  static const favourite = IconData(0xe46a, fontFamily: _f); // star
+  static const search = IconData(0xe30c, fontFamily: _f); // magnifying-glass
+  static const expand = IconData(0xe13c, fontFamily: _f); // caret-up
+  static const filter = IconData(0xe268, fontFamily: _f); // funnel-simple
 }
