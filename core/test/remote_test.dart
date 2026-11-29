@@ -178,7 +178,8 @@ void main() {
     });
 
     test('relay URL follows the auth origin', () {
-      expect(RelayClient.relayUrl('https://key.zuxi.me').toString(), 'wss://key.zuxi.me/api/remote/ws');
+      expect(RelayClient.relayUrl('https://watchy.zuxi.me').toString(), 'wss://watchy.zuxi.me/api/remote/ws');
+      expect(RelayClient.relayUrl().toString(), 'wss://watchy.zuxi.me/api/remote/ws'); // the default origin
       expect(RelayClient.relayUrl('http://localhost:8080').toString(), 'ws://localhost:8080/api/remote/ws');
     });
   });

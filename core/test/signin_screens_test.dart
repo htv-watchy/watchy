@@ -23,9 +23,10 @@ Future<void> _font(String family, List<String> files) async {
 class _Waiting extends PasskeySignIn {
   _Waiting(super.api);
   @override
-  Future<void> signIn({VoidCallback? onBrowser}) async {
+  Future<bool> signIn({VoidCallback? onBrowser}) async {
     onBrowser?.call();
     await Completer<void>().future;
+    return false;
   }
 }
 

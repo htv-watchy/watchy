@@ -37,7 +37,7 @@ Future<void> main() async {
 
 class WatchyApp extends StatefulWidget {
   final Api api;
-  /// Incoming `key.zuxi.me/link` links. Phones read them from the OS (app_links); desktop apps
+  /// Incoming `watchy.zuxi.me/link` (and old `key.zuxi.me/link`) links. Phones read them from the OS (app_links); desktop apps
   /// don't claim the link. Tests pass their own stream.
   final Stream<Uri>? links;
   /// Opens a link the app can't use in the browser. Tests swap it.

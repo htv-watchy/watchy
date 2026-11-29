@@ -187,7 +187,7 @@ typedef RelayReceiver = ({String deviceId, String name, String kind, String? pla
 /// Why the relay socket is down.
 enum RelayDown { connecting, network, signedOut, replaced, stopped }
 
-/// The relay (`wss://key.zuxi.me/api/remote/ws`), joined as a controller. One socket for the
+/// The relay (`wss://watchy.zuxi.me/api/remote/ws`), joined as a controller. One socket for the
 /// device; [linkTo] gives the per-receiver view. Reconnects with backoff unless the token is
 /// refused (4401: [onSignedOut]) or another socket of this device replaced it (4409).
 class RelayClient {

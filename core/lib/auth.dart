@@ -8,12 +8,12 @@ import 'package:http/http.dart' as http;
 import 'updater.dart' show appVersion;
 
 /// Sign-in v2 on the key backend (`watchy/docs/pi-auth-service.md`).
-/// `AUTH_ORIGIN` (default https://key.zuxi.me) serves every route; a build that only sets the
+/// `AUTH_ORIGIN` (default https://watchy.zuxi.me) serves every route; a build that only sets the
 /// v1 `AUTH_URL` gets that URL's origin. `AUTH_URL` stays the v1 `/auth/key` call, used only
 /// when the server has no v2 routes yet.
 const _originDefine = String.fromEnvironment('AUTH_ORIGIN');
 const _urlDefine = String.fromEnvironment('AUTH_URL');
-final authOrigin = (_originDefine.isNotEmpty ? _originDefine : _urlDefine.isNotEmpty ? Uri.parse(_urlDefine).origin : 'https://key.zuxi.me').replaceAll(RegExp(r'/+$'), '');
+final authOrigin = (_originDefine.isNotEmpty ? _originDefine : _urlDefine.isNotEmpty ? Uri.parse(_urlDefine).origin : 'https://watchy.zuxi.me').replaceAll(RegExp(r'/+$'), '');
 final legacyAuthUrl = _urlDefine.isNotEmpty ? _urlDefine : '$authOrigin/auth/key';
 
 /// The custom-scheme redirect registered on macOS, iOS and Android.
@@ -82,7 +82,7 @@ String deviceName() {
 Map<String, Object> deviceInfo() => {'kind': 'app', 'name': deviceName(), 'platform': devicePlatform(), 'version': appVersion};
 
 /// TV sign-in (pi-auth-service.md → TV sign-in): the 8-character code from a scanned
-/// `https://key.zuxi.me/link?code=WXYZ2345` link, or null when the link isn't one.
+/// `https://watchy.zuxi.me/link?code=WXYZ2345` link (or the old key.zuxi.me one), or null when the link isn't one.
 /// Case, dashes and spaces are ignored, as when the code is typed. The server checks the
 /// alphabet; the app only checks the shape.
 String? normalizeUserCode(String raw) {
@@ -90,9 +90,19 @@ String? normalizeUserCode(String raw) {
   return RegExp(r'^[A-Z0-9]{8}$').hasMatch(c) ? c : null;
 }
 
-/// A `key.zuxi.me/link` URL, the path the phone apps claim.
+/// The old account host. TVs on older builds still show `key.zuxi.me/link` QR codes, and it keeps
+/// serving the API until it is retired (pi-auth-service.md → Moving to watchy.zuxi.me).
+const legacyAuthHost = 'key.zuxi.me';
+
+/// The hosts whose `/link` the phone apps claim: [authOrigin] and the old key.zuxi.me.
+Set<String> get linkHosts => {Uri.parse(authOrigin).host, 'watchy.zuxi.me', legacyAuthHost};
+
+/// A `watchy.zuxi.me/link` (or `key.zuxi.me/link`) URL, the path the phone apps claim.
 bool isLinkUrl(Uri uri) =>
-    uri.scheme == 'https' && uri.host == Uri.parse(authOrigin).host && (uri.path == '/link' || uri.path.startsWith('/link/'));
+    uri.scheme == 'https' && linkHosts.contains(uri.host) && (uri.path == '/link' || uri.path.startsWith('/link/'));
+
+/// [authOrigin] without the scheme, for copy ("watchy.zuxi.me is open there.").
+String get authHost => Uri.parse(authOrigin).host;
 
 String? linkCode(Uri uri) {
   if (!isLinkUrl(uri)) return null;
@@ -268,17 +278,21 @@ class AuthClient {
   }
 
   /// Native passkeys (phone): options for the OS sheet, then verify its result.
-  Future<Map<String, dynamic>> passkeyOptions() async {
+  /// [legacy] asks for the old RP ID (key.zuxi.me), for passkeys made before the move.
+  Future<Map<String, dynamic>> passkeyOptions({bool legacy = false}) async {
     try {
-      return await _post('/api/passkey/native/options', const {});
+      return await _post('/api/passkey/native/options', legacy ? const {'legacy': true} : const {});
     } on _NoV2 {
       throw ApiException('Passkeys need a newer Watchy server.');
     }
   }
 
-  Future<StreamInfo> passkeyVerify(String challengeId, Map<String, dynamic> credential) async {
+  /// `upgrade` is the server's `passkey_upgrade`: the person signed in with an old key.zuxi.me
+  /// passkey and has no watchy.zuxi.me one yet, so the app offers to add one.
+  Future<({StreamInfo info, bool upgrade})> passkeyVerify(String challengeId, Map<String, dynamic> credential) async {
     try {
-      return parseStreamInfo(await _post('/api/passkey/native/verify', {'challenge_id': challengeId, 'credential': credential, 'device': deviceInfo()}));
+      final j = await _post('/api/passkey/native/verify', {'challenge_id': challengeId, 'credential': credential, 'device': deviceInfo()});
+      return (info: parseStreamInfo(j), upgrade: j['passkey_upgrade'] == true);
     } on _NoV2 {
       throw ApiException('Passkeys need a newer Watchy server.');
     }

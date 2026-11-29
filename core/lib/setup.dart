@@ -2,7 +2,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import 'api.dart';
 import 'assets.dart';
-import 'auth.dart' show nativePasskeys;
+import 'auth.dart' show authHost, nativePasskeys;
 import 'icons.dart';
 import 'signin.dart';
 import 'ui.dart';
@@ -10,7 +10,7 @@ import 'ui.dart';
 /// Split sign-in (Figma phone `21:436`, tablet `23:2070`, waiting `37:140`): "Sign in with a passkey"
 /// is the main button, the username and password form is the fallback. On phones the passkey button
 /// opens the system passkey sheet (Face ID, fingerprint); elsewhere, and as the phone fallback, it
-/// hands off to key.zuxi.me in the browser and shows "Waiting for your browser…".
+/// hands off to watchy.zuxi.me in the browser and shows "Waiting for your browser…".
 class SetupScreen extends StatefulWidget {
   final Api api;
   final String? error;
@@ -43,8 +43,10 @@ class _SetupScreenState extends State<SetupScreen> {
     final run = ++_run;
     setState(() { _busy = _Busy.passkey; _error = null; });
     try {
-      await _passkeys.signIn(onBrowser: () { if (mounted && run == _run) setState(() => _busy = _Busy.browser); });
-      if (mounted && run == _run) widget.onDone();
+      final upgrade = await _passkeys.signIn(onBrowser: () { if (mounted && run == _run) setState(() => _busy = _Busy.browser); });
+      if (!mounted || run != _run) return;
+      if (upgrade) await _offerUpgrade();
+      if (mounted) widget.onDone();
     } on AuthCancelled {
       if (mounted && run == _run) setState(() => _busy = _Busy.none);
     } on ApiException catch (e) {
@@ -97,6 +99,32 @@ class _SetupScreenState extends State<SetupScreen> {
     if (add != true) return;
     try {
       await _passkeys.addPasskey();
+    } on ApiException catch (e) {
+      if (e is! AuthCancelled && mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
+  /// After a sign-in with an old key.zuxi.me passkey (`passkey_upgrade`): one tap saves a new
+  /// passkey for watchy.zuxi.me. Asked each time until there is one; the old one keeps working.
+  Future<void> _offerUpgrade() async {
+    if (!await _passkeys.canAddPasskey() || !mounted) return;
+    final add = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: context.c.surface,
+        icon: Icon(Ph.passkey, size: 44, color: context.c.accent),
+        title: Text('Update your passkey', style: context.type.title3.copyWith(color: context.c.text)),
+        content: Text('Watchy accounts moved to $authHost. Save a new passkey for it so Face ID, Touch ID or your fingerprint keeps working.', style: context.type.body.copyWith(color: context.c.dim)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text('Not now', style: context.type.label.copyWith(color: context.c.dim))),
+          FilledButton(onPressed: () => Navigator.pop(context, true), style: FilledButton.styleFrom(backgroundColor: context.c.accent), child: Text('Update', style: context.type.label.copyWith(color: context.c.onAccent))),
+        ],
+      ),
+    );
+    if (add != true) return;
+    try {
+      await _passkeys.addPasskey();
+      if (mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text('Passkey updated.')));
     } on ApiException catch (e) {
       if (e is! AuthCancelled && mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(e.message)));
     }
@@ -159,7 +187,7 @@ class _SetupScreenState extends State<SetupScreen> {
           Text.rich(
             TextSpan(children: [
               TextSpan(text: 'Finish signing in in your browser. ', style: context.type.bodyS.copyWith(color: c.text, fontWeight: FontWeight.w700)),
-              TextSpan(text: 'key.zuxi.me is open there.', style: context.type.bodyS.copyWith(color: c.dim)),
+              TextSpan(text: '$authHost is open there.', style: context.type.bodyS.copyWith(color: c.dim)),
             ]),
           ),
           const SizedBox(height: 12),

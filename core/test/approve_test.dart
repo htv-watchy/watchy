@@ -30,21 +30,29 @@ Future<(Api, List<http.Request>)> _api(Map<String, (int, Object?)> routes, {Stri
 
 void main() {
   group('link codes', () {
-    test('reads the code from a key.zuxi.me/link link', () {
+    test('reads the code from an old key.zuxi.me/link link (older TV builds)', () {
       expect(linkCode(Uri.parse('https://key.zuxi.me/link?code=WXYZ2345')), 'WXYZ2345');
-      expect(linkCode(Uri.parse('https://key.zuxi.me/link/?code=wxyz-2345')), 'WXYZ2345');
-      expect(linkCode(Uri.parse('https://key.zuxi.me/link/tv?code=WXYZ%202345')), 'WXYZ2345');
+      expect(linkCode(Uri.parse('https://key.zuxi.me/link/tv?code=wxyz-2345')), 'WXYZ2345');
+      expect(linkCode(Uri.parse('https://key.zuxi.me/authorize?code=WXYZ2345')), isNull);
+      expect(linkCode(Uri.parse('https://zuxi.me/link?code=WXYZ2345')), isNull);
+      expect(linkCode(Uri.parse('https://watchy.zuxi.me.evil.example/link?code=WXYZ2345')), isNull);
+    });
+
+    test('reads the code from a watchy.zuxi.me/link link', () {
+      expect(linkCode(Uri.parse('https://watchy.zuxi.me/link?code=WXYZ2345')), 'WXYZ2345');
+      expect(linkCode(Uri.parse('https://watchy.zuxi.me/link/?code=wxyz-2345')), 'WXYZ2345');
+      expect(linkCode(Uri.parse('https://watchy.zuxi.me/link/tv?code=WXYZ%202345')), 'WXYZ2345');
     });
 
     test('ignores other hosts, paths, schemes and bad codes', () {
       expect(linkCode(Uri.parse('https://evil.example/link?code=WXYZ2345')), isNull);
-      expect(linkCode(Uri.parse('https://key.zuxi.me/authorize?code=WXYZ2345')), isNull);
-      expect(linkCode(Uri.parse('https://key.zuxi.me/linked?code=WXYZ2345')), isNull);
-      expect(linkCode(Uri.parse('http://key.zuxi.me/link?code=WXYZ2345')), isNull);
-      expect(linkCode(Uri.parse('https://key.zuxi.me/link')), isNull);
-      expect(linkCode(Uri.parse('https://key.zuxi.me/link?code=WXYZ234')), isNull); // too short
-      expect(linkCode(Uri.parse('https://key.zuxi.me/link?code=WXYZ23456')), isNull); // too long
-      expect(linkCode(Uri.parse('https://key.zuxi.me/link?code=WXYZ_345')), isNull);
+      expect(linkCode(Uri.parse('https://watchy.zuxi.me/authorize?code=WXYZ2345')), isNull);
+      expect(linkCode(Uri.parse('https://watchy.zuxi.me/linked?code=WXYZ2345')), isNull);
+      expect(linkCode(Uri.parse('http://watchy.zuxi.me/link?code=WXYZ2345')), isNull);
+      expect(linkCode(Uri.parse('https://watchy.zuxi.me/link')), isNull);
+      expect(linkCode(Uri.parse('https://watchy.zuxi.me/link?code=WXYZ234')), isNull); // too short
+      expect(linkCode(Uri.parse('https://watchy.zuxi.me/link?code=WXYZ23456')), isNull); // too long
+      expect(linkCode(Uri.parse('https://watchy.zuxi.me/link?code=WXYZ_345')), isNull);
     });
 
     test('formats codes and platforms', () {
@@ -185,10 +193,10 @@ void main() {
     final links = StreamController<Uri>();
     addTearDown(links.close);
     await t.pumpWidget(WatchyApp(api, links: links.stream));
-    links.add(Uri.parse('https://key.zuxi.me/authorize?code=WXYZ2345')); // not a TV link
+    links.add(Uri.parse('https://watchy.zuxi.me/authorize?code=WXYZ2345')); // not a TV link
     await t.pump(const Duration(seconds: 1));
     expect(find.byType(ApproveScreen), findsNothing);
-    links.add(Uri.parse('https://key.zuxi.me/link?code=WXYZ2345'));
+    links.add(Uri.parse('https://watchy.zuxi.me/link?code=WXYZ2345'));
     await t.pump(); // delivers the link
     await t.pump(); // the post-frame push
     await t.pump(const Duration(seconds: 1));
@@ -212,7 +220,7 @@ void main() {
     final links = StreamController<Uri>();
     addTearDown(links.close);
     await t.pumpWidget(WatchyApp(api, links: links.stream));
-    links.add(Uri.parse('https://key.zuxi.me/link?code=WXYZ2345'));
+    links.add(Uri.parse('https://watchy.zuxi.me/link?code=WXYZ2345'));
     await t.pump();
     expect(find.byType(ApproveScreen), findsNothing);
     await t.enterText(find.byType(TextField).at(0), 'marcus');
@@ -243,7 +251,7 @@ void main() {
     final links = StreamController<Uri>();
     addTearDown(links.close);
     await t.pumpWidget(WatchyApp(server, links: links.stream));
-    links.add(Uri.parse('https://key.zuxi.me/link?code=WXYZ2345'));
+    links.add(Uri.parse('https://watchy.zuxi.me/link?code=WXYZ2345'));
     await t.pump();
     await t.pump();
     await t.pump(const Duration(seconds: 1));
@@ -265,12 +273,12 @@ void main() {
     final links = StreamController<Uri>();
     addTearDown(links.close);
     await t.pumpWidget(WatchyApp(api, links: links.stream, openBrowser: (u) async => opened.add(u)));
-    links.add(Uri.parse('https://key.zuxi.me/link'));
-    links.add(Uri.parse('https://key.zuxi.me/link')); // came straight back: not reopened
-    links.add(Uri.parse('https://key.zuxi.me/link?code=nope'));
-    links.add(Uri.parse('https://key.zuxi.me/authorize?x=1')); // not claimed: ignored
+    links.add(Uri.parse('https://watchy.zuxi.me/link'));
+    links.add(Uri.parse('https://watchy.zuxi.me/link')); // came straight back: not reopened
+    links.add(Uri.parse('https://watchy.zuxi.me/link?code=nope'));
+    links.add(Uri.parse('https://watchy.zuxi.me/authorize?x=1')); // not claimed: ignored
     await t.pump();
-    expect(opened.map((u) => u.toString()), ['https://key.zuxi.me/link', 'https://key.zuxi.me/link?code=nope']);
+    expect(opened.map((u) => u.toString()), ['https://watchy.zuxi.me/link', 'https://watchy.zuxi.me/link?code=nope']);
     expect(find.byType(ApproveScreen), findsNothing);
     await t.pumpWidget(const SizedBox()); // cancels the Shell's timers
   });

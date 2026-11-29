@@ -11,22 +11,29 @@ import 'auth.dart';
 /// fingerprint) and the browser handoff with PKCE everywhere else, and as the phone fallback.
 class PasskeySignIn {
   final Api api;
-  PasskeySignIn(this.api);
+  /// Tests pass a fake OS passkey sheet.
+  PasskeySignIn(this.api, {PasskeyAuthenticator? authenticator}) : _authenticator = authenticator;
 
-  late final _passkeys = PasskeyAuthenticator();
+  final PasskeyAuthenticator? _authenticator;
+  late final _passkeys = _authenticator ?? PasskeyAuthenticator();
 
   /// Signs in with a passkey. [onBrowser] runs when the browser handoff starts, so the screen can
   /// show "Waiting for your browser…". Throws [AuthCancelled] when the person cancels.
-  Future<void> signIn({VoidCallback? onBrowser}) async {
+  /// Returns true when the person signed in with an old key.zuxi.me passkey and has no
+  /// watchy.zuxi.me one yet (`passkey_upgrade`): the screen then offers a one-tap re-add.
+  Future<bool> signIn({VoidCallback? onBrowser}) async {
     if (nativePasskeys()) {
       try {
-        return await api.signedInWith(await _native());
+        final r = await nativeSignIn();
+        await api.signedInWith(r.info);
+        return r.upgrade;
       } on _UseBrowser {
-        // No passkey on this phone yet, or the app isn't tied to key.zuxi.me: use the browser.
+        // No passkey on this phone yet, or the app isn't tied to the account host: use the browser.
       }
     }
     onBrowser?.call();
     await api.signedInWith(await _handoff());
+    return false;
   }
 
   /// The Cancel button. The screen ignores the flow's result from here on; a loopback server left
@@ -35,8 +42,29 @@ class PasskeySignIn {
     if (nativePasskeys()) { try { await _passkeys.cancelCurrentAuthenticatorOperation(); } catch (_) {} }
   }
 
-  Future<StreamInfo> _native() async {
-    final opts = await api.auth.passkeyOptions();
+  /// watchy.zuxi.me passkeys first. When the OS finds none (or the app isn't tied to
+  /// watchy.zuxi.me yet), asks again with `{"legacy": true}` for passkeys made on key.zuxi.me
+  /// before the move (pi-auth-service.md → Moving to watchy.zuxi.me).
+  @visibleForTesting
+  Future<({StreamInfo info, bool upgrade})> nativeSignIn() async {
+    String? first;
+    try {
+      return await _nativeWith(legacy: false, onRpId: (id) => first = id);
+    } on _NoneFound {
+      try {
+        // A server before the move ignores `legacy` and sends the same RP ID: don't ask the OS twice.
+        return await _nativeWith(legacy: true, skipRpId: first);
+      } on _NoneFound {
+        throw _UseBrowser();
+      }
+    }
+  }
+
+  Future<({StreamInfo info, bool upgrade})> _nativeWith({required bool legacy, void Function(String rpId)? onRpId, String? skipRpId}) async {
+    final opts = await api.auth.passkeyOptions(legacy: legacy);
+    final rpId = opts['rpId'] as String? ?? '';
+    if (skipRpId != null && rpId == skipRpId) throw _NoneFound();
+    onRpId?.call(rpId);
     final id = opts['challenge_id'] as String?;
     if (id == null) throw ApiException('Sign-in failed. Try again.');
     try {
@@ -45,9 +73,9 @@ class PasskeySignIn {
     } on PasskeyAuthCancelledException {
       throw AuthCancelled();
     } on NoCredentialsAvailableException {
-      throw _UseBrowser();
+      throw _NoneFound();
     } on DomainNotAssociatedException {
-      throw _UseBrowser();
+      throw _NoneFound();
     } on DeviceNotSupportedException {
       throw _UseBrowser();
     } on PasskeyUnsupportedException {
@@ -82,7 +110,8 @@ class PasskeySignIn {
     return api.auth.exchange(handoffCode(result, p.state), p.verifier, redirect);
   }
 
-  /// "Use Face ID next time?" after a password sign-in on a phone: adds a passkey for this account.
+  /// "Use Face ID next time?" after a password sign-in on a phone, and the one-tap re-add after an
+  /// old key.zuxi.me passkey: adds a passkey for this account (for the RP ID the server gives).
   Future<void> addPasskey() async {
     final token = api.token;
     if (token == null) throw AuthException('Signed out');
@@ -110,6 +139,9 @@ class PasskeySignIn {
 }
 
 class _UseBrowser implements Exception {}
+
+/// The OS found no passkey for this RP ID (or the app isn't tied to its domain).
+class _NoneFound implements Exception {}
 
 Future<int> _freePort() async {
   final s = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);

@@ -9,10 +9,10 @@ import 'nav.dart';
 import 'streams.dart';
 import 'ui.dart';
 
-/// key.zuxi.me/account: passkeys, password and signed-in devices.
+/// watchy.zuxi.me/account: passkeys, password and signed-in devices.
 String get accountUrl => '$authOrigin/account';
 
-/// "Manage account": opens key.zuxi.me/account in the browser.
+/// "Manage account": opens watchy.zuxi.me/account in the browser.
 class ManageAccountLink extends StatelessWidget {
   const ManageAccountLink({super.key});
   @override

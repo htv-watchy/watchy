@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:passkeys/authenticator.dart';
+import 'package:passkeys/types.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:watchy_mac/api.dart';
 import 'package:watchy_mac/auth.dart';
@@ -36,15 +38,54 @@ class _FakePasskeys extends PasskeySignIn {
   _FakePasskeys(super.api);
   var cancelled = false;
   @override
-  Future<void> signIn({VoidCallback? onBrowser}) async {
+  Future<bool> signIn({VoidCallback? onBrowser}) async {
     onBrowser?.call();
     await Completer<void>().future; // the browser never answers
+    return false;
   }
   @override
   Future<void> cancel() async => cancelled = true;
   @override
   Future<bool> canAddPasskey() async => false;
 }
+
+/// The OS passkey sheet: finds a passkey only for the RP IDs in [has].
+class _FakeOs extends PasskeyAuthenticator {
+  final Set<String> has;
+  final asked = <String>[];
+  _FakeOs(this.has);
+  @override
+  Future<AuthenticateResponseType> authenticate(AuthenticateRequestType request) async {
+    asked.add(request.relyingPartyId);
+    if (!has.contains(request.relyingPartyId)) throw NoCredentialsAvailableException();
+    return const AuthenticateResponseType(id: 'cred', rawId: 'cred', clientDataJSON: 'c', authenticatorData: 'a', signature: 's', userHandle: 'u');
+  }
+}
+
+/// A native passkey sign-in that succeeds at once, with or without `passkey_upgrade`.
+class _NativePasskeys extends PasskeySignIn {
+  _NativePasskeys(super.api, {required this.upgrade});
+  final bool upgrade;
+  var added = 0;
+  @override
+  Future<bool> signIn({VoidCallback? onBrowser}) async => upgrade;
+  @override
+  Future<bool> canAddPasskey() async => true;
+  @override
+  Future<void> addPasskey() async => added++;
+}
+
+/// The key backend on watchy.zuxi.me after the move: `{"legacy":true}` options carry rpId key.zuxi.me.
+MockClient _movedServer(List<http.Request> calls, {bool upgrade = false}) => MockClient((r) async {
+      calls.add(r);
+      final body = r.body.isEmpty ? const {} : jsonDecode(r.body) as Map;
+      return switch (r.url.path) {
+        '/api/passkey/native/options' =>
+          http.Response(jsonEncode({'challenge_id': 'ch${calls.length}', 'challenge': 'abc', 'rpId': body['legacy'] == true ? 'key.zuxi.me' : 'watchy.zuxi.me'}), 200),
+        '/api/passkey/native/verify' => http.Response(jsonEncode({..._ok, 'passkey_upgrade': upgrade}), 200),
+        _ => http.Response(jsonEncode({'error': 'Not found'}), 404),
+      };
+    });
 
 void main() {
   test('PKCE: RFC 7636 appendix B challenge; fresh verifier and state', () {
@@ -59,7 +100,7 @@ void main() {
   test('authorize URL carries the PKCE and device parameters', () {
     final p = newPkce();
     final u = authorizeUrl(p, appRedirect);
-    expect(u.toString(), startsWith('https://key.zuxi.me/authorize?'));
+    expect(u.toString(), startsWith('https://watchy.zuxi.me/authorize?'));
     expect(u.queryParameters, containsPair('redirect_uri', 'watchy://auth/callback'));
     expect(u.queryParameters, containsPair('code_challenge', p.challenge));
     expect(u.queryParameters, containsPair('code_challenge_method', 'S256'));
@@ -145,11 +186,94 @@ void main() {
       '/api/token': (400, {'error': 'invalid_grant'}),
     }));
     expect((await c.passkeyOptions())['challenge_id'], 'ch1');
-    final i = await c.passkeyVerify('ch1', {'id': 'x'});
-    expect((i.token, i.secret), ('wdt_abc', 'SEC'));
+    final v = await c.passkeyVerify('ch1', {'id': 'x'});
+    expect((v.info.token, v.info.secret, v.upgrade), ('wdt_abc', 'SEC', false));
+    expect(calls[0].body, '{}');
     expect(jsonDecode(calls[1].body), allOf(containsPair('challenge_id', 'ch1'), contains('device')));
     await expectLater(c.exchange('code', 'ver', appRedirect), throwsA(isA<ApiException>().having((e) => e.message, 'message', 'That sign-in link expired. Try again.')));
     expect(jsonDecode(calls[2].body), allOf(containsPair('grant_type', 'authorization_code'), containsPair('redirect_uri', appRedirect), containsPair('code_verifier', 'ver')));
+  });
+
+  test('the default account origin is watchy.zuxi.me', () {
+    expect(authOrigin, 'https://watchy.zuxi.me');
+    expect(authHost, 'watchy.zuxi.me');
+    expect(legacyAuthUrl, 'https://watchy.zuxi.me/auth/key');
+  });
+
+  test('native passkeys: a watchy.zuxi.me passkey signs in without the legacy retry', () async {
+    final calls = <http.Request>[];
+    final (api, _, _) = await _api({});
+    final os = _FakeOs({'watchy.zuxi.me'});
+    final r = await PasskeySignIn(Api(api.prefs, auth: AuthClient(_movedServer(calls))), authenticator: os).nativeSignIn();
+    expect(os.asked, ['watchy.zuxi.me']);
+    expect((r.info.token, r.upgrade), ('wdt_abc', false));
+    expect(calls.map((c) => c.url.toString()), ['https://watchy.zuxi.me/api/passkey/native/options', 'https://watchy.zuxi.me/api/passkey/native/verify']);
+  });
+
+  test('native passkeys: no watchy.zuxi.me passkey retries with {"legacy":true} and reports passkey_upgrade', () async {
+    final calls = <http.Request>[];
+    final (api, _, _) = await _api({});
+    final os = _FakeOs({'key.zuxi.me'});
+    final r = await PasskeySignIn(Api(api.prefs, auth: AuthClient(_movedServer(calls, upgrade: true))), authenticator: os).nativeSignIn();
+    expect(os.asked, ['watchy.zuxi.me', 'key.zuxi.me']);
+    expect(calls.map((c) => c.url.path), ['/api/passkey/native/options', '/api/passkey/native/options', '/api/passkey/native/verify']);
+    expect(calls[0].body, '{}');
+    expect(jsonDecode(calls[1].body), {'legacy': true});
+    expect(jsonDecode(calls[2].body), containsPair('challenge_id', 'ch2'));
+    expect((r.info.token, r.upgrade), ('wdt_abc', true));
+  });
+
+  test('native passkeys: no passkey for either host falls back to the browser', () async {
+    final calls = <http.Request>[];
+    final (api, _, _) = await _api({});
+    final os = _FakeOs({});
+    await expectLater(PasskeySignIn(Api(api.prefs, auth: AuthClient(_movedServer(calls))), authenticator: os).nativeSignIn(), throwsA(isNot(isA<ApiException>())));
+    expect(os.asked, ['watchy.zuxi.me', 'key.zuxi.me']);
+  });
+
+  test('native passkeys: a server before the move (same RP ID for legacy) asks the OS once', () async {
+    final calls = <http.Request>[];
+    final (api, _, _) = await _api({});
+    final os = _FakeOs({});
+    final c = AuthClient(MockClient((r) async {
+      calls.add(r);
+      return http.Response(jsonEncode({'challenge_id': 'ch', 'challenge': 'abc', 'rpId': 'key.zuxi.me'}), 200);
+    }));
+    await expectLater(PasskeySignIn(Api(api.prefs, auth: c), authenticator: os).nativeSignIn(), throwsA(isNot(isA<ApiException>())));
+    expect(os.asked, ['key.zuxi.me']);
+    expect(calls, hasLength(2));
+  });
+
+  testWidgets('passkey_upgrade offers a one-tap "Update your passkey"', (t) async {
+    t.view.physicalSize = const Size(390, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final (api, _, _) = await _api({});
+    final fake = _NativePasskeys(api, upgrade: true);
+    var done = 0;
+    await t.pumpWidget(MaterialApp(theme: watchyTheme(Brightness.dark, WatchyType.phone), home: Scaffold(body: SetupScreen(api: api, onDone: () => done++, passkeys: fake))));
+    await t.tap(find.text('Sign in with a passkey'));
+    await t.pumpAndSettle();
+    expect(find.text('Update your passkey'), findsOneWidget);
+    expect(find.textContaining('moved to watchy.zuxi.me'), findsOneWidget);
+    expect(done, 0);
+    await t.tap(find.text('Update'));
+    await t.pumpAndSettle();
+    expect((fake.added, done), (1, 1));
+  });
+
+  testWidgets('no passkey_upgrade: no re-add offer', (t) async {
+    t.view.physicalSize = const Size(390, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final (api, _, _) = await _api({});
+    final fake = _NativePasskeys(api, upgrade: false);
+    var done = 0;
+    await t.pumpWidget(MaterialApp(theme: watchyTheme(Brightness.dark, WatchyType.phone), home: Scaffold(body: SetupScreen(api: api, onDone: () => done++, passkeys: fake))));
+    await t.tap(find.text('Sign in with a passkey'));
+    await t.pumpAndSettle();
+    expect(find.text('Update your passkey'), findsNothing);
+    expect((fake.added, done), (0, 1));
   });
 
   testWidgets('Split sign-in: passkey button, waiting for the browser, Cancel', (t) async {
@@ -164,6 +288,7 @@ void main() {
     await t.tap(find.text('Sign in with a passkey'));
     await t.pump();
     expect(find.text('Waiting for your browser…'), findsOneWidget);
+    expect(find.textContaining('watchy.zuxi.me is open there.'), findsOneWidget);
     await t.tap(find.text('Cancel'));
     await t.pump();
     expect(fake.cancelled, isTrue);
@@ -173,7 +298,7 @@ void main() {
     expect(find.text('Enter your username and password.'), findsOneWidget);
   });
 
-  testWidgets('Settings has a Manage account link to key.zuxi.me/account', (t) async {
+  testWidgets('Settings has a Manage account link to watchy.zuxi.me/account', (t) async {
     t.view.physicalSize = const Size(390, 1400);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -181,6 +306,6 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     await t.pumpWidget(MaterialApp(theme: watchyTheme(Brightness.dark, WatchyType.phone), home: Scaffold(body: SettingsView(prefs: prefs, username: 'alice', onSignOut: () {}))));
     expect(find.text('Manage account'), findsOneWidget);
-    expect(accountUrl, 'https://key.zuxi.me/account');
+    expect(accountUrl, 'https://watchy.zuxi.me/account');
   });
 }

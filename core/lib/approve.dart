@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'api.dart';
-import 'auth.dart' show authOrigin, codeExpired, codeInvalid, formatUserCode, platformLabel;
+import 'auth.dart' show authHost, authOrigin, codeExpired, codeInvalid, formatUserCode, platformLabel;
 import 'icons.dart';
 import 'ui.dart';
 
 /// Approve a TV sign-in from the phone (Figma phone `38:1610`). Opened by the TV's QR code,
-/// `https://key.zuxi.me/link?code=…`, once this phone is signed in. Same wording as the web `/link`
+/// `https://watchy.zuxi.me/link?code=…` (or the old key.zuxi.me link), once this phone is signed in. Same wording as the web `/link`
 /// page (pi-auth-service.md → TV sign-in). Pops `'signout'` when this phone's sign-in has ended.
 class ApproveScreen extends StatefulWidget {
   final Api api;
@@ -164,7 +164,7 @@ class _ApproveScreenState extends State<ApproveScreen> {
       const SizedBox(height: 24),
       _title(inBrowser ? 'Approve in your browser' : "Couldn't approve this TV"),
       const SizedBox(height: 8),
-      Semantics(liveRegion: true, child: _body(inBrowser ? 'This Watchy server approves TVs on key.zuxi.me/link.' : _error)),
+      Semantics(liveRegion: true, child: _body(inBrowser ? 'This Watchy server approves TVs on $authHost/link.' : _error)),
       const SizedBox(height: 32),
       if (inBrowser) _button('Open in browser', _browser, primary: true),
       if (retry) _button('Try again', _lookup, primary: true),
