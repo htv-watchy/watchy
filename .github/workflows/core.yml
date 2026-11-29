@@ -1,0 +1,202 @@
+# Checks the shared Flutter package in core/ (watchy_core) and builds both apps against it.
+#
+#   analyze-test   flutter analyze + flutter test in core/
+#   phone-check    htv-watchy/watchy-mobile: tests and a debug APK with this core/ (path override)
+#   desktop-check  htv-watchy/watchy-app: tests and a Linux release build with this core/
+#   desktop-full   macOS and Windows builds too, on PRs labelled `desktop-full`
+#   patch-guard    labels the PR `needs-phone-release` if it changes what a Shorebird patch can't:
+#                  core/assets, the flutter: section of core/pubspec.yaml, or a plugin version
+#
+# The app jobs check out the app repo's branch with this PR's branch name if one exists (so a core
+# change and its app change can be tested together), otherwise its main. They skip with a notice
+# if that app doesn't depend on watchy_core yet.
+name: Core
+
+on:
+  pull_request:
+    paths: ["core/**", ".github/workflows/core.yml", ".github/scripts/patch_guard.py"]
+    types: [opened, synchronize, reopened, labeled]
+  push:
+    branches: [main]
+    paths: ["core/**", ".github/workflows/core.yml", ".github/scripts/patch_guard.py"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: core-${{ github.event_name == 'pull_request' && github.head_ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  analyze-test:
+    name: core analyze and test
+    if: github.event.action != 'labeled'
+    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: core
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test
+
+  phone-check:
+    name: Phone app builds with this core
+    if: github.event.action != 'labeled'
+    timeout-minutes: 45
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: watchy
+      - name: watchy-mobile branch
+        id: ref
+        run: watchy/.github/scripts/app_ref.sh htv-watchy/watchy-mobile "${{ github.head_ref }}"
+      - uses: actions/checkout@v4
+        with:
+          repository: htv-watchy/watchy-mobile
+          ref: ${{ steps.ref.outputs.ref }}
+          path: mobile
+      - name: Uses watchy_core?
+        id: uses
+        run: watchy/.github/scripts/use_core.sh mobile ../watchy/core
+      - uses: actions/setup-java@v4
+        if: steps.uses.outputs.core == 'true'
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        if: steps.uses.outputs.core == 'true'
+        with:
+          channel: stable
+          cache: true
+      - name: Test and build a debug APK
+        if: steps.uses.outputs.core == 'true'
+        working-directory: mobile
+        run: |
+          flutter pub get
+          flutter test --dart-define-from-file=defines.json
+          flutter build apk --debug --dart-define-from-file=defines.json --dart-define=APP_VERSION=0.0.0
+
+  desktop-check:
+    name: Desktop app (Linux) builds with this core
+    if: github.event.action != 'labeled'
+    timeout-minutes: 45
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: watchy
+      - name: watchy-app branch
+        id: ref
+        run: watchy/.github/scripts/app_ref.sh htv-watchy/watchy-app "${{ github.head_ref }}"
+      - uses: actions/checkout@v4
+        with:
+          repository: htv-watchy/watchy-app
+          ref: ${{ steps.ref.outputs.ref }}
+          path: desktop
+      - name: Uses watchy_core?
+        id: uses
+        run: watchy/.github/scripts/use_core.sh desktop/app ../../watchy/core
+      - name: Packages
+        if: steps.uses.outputs.core == 'true'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q clang cmake ninja-build pkg-config libgtk-3-dev libmpv-dev libsecret-1-dev
+      - uses: subosito/flutter-action@v2
+        if: steps.uses.outputs.core == 'true'
+        with:
+          channel: stable
+          cache: true
+      - name: Test and build
+        if: steps.uses.outputs.core == 'true'
+        working-directory: desktop/app
+        run: |
+          flutter pub get
+          flutter test --dart-define=WATCHY_ASSET_PACKAGE=watchy_core
+          flutter build linux --release --dart-define=WATCHY_ASSET_PACKAGE=watchy_core --dart-define=APP_VERSION=0.0.0
+
+  desktop-full:
+    name: Desktop app (${{ matrix.os }}) builds with this core
+    if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'desktop-full')
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, build: macos }
+          - { os: windows-latest, build: windows }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: watchy
+      - name: watchy-app branch
+        id: ref
+        run: watchy/.github/scripts/app_ref.sh htv-watchy/watchy-app "${{ github.head_ref }}"
+      - uses: actions/checkout@v4
+        with:
+          repository: htv-watchy/watchy-app
+          ref: ${{ steps.ref.outputs.ref }}
+          path: desktop
+      - name: Uses watchy_core?
+        id: uses
+        run: watchy/.github/scripts/use_core.sh desktop/app ../../watchy/core
+      - uses: subosito/flutter-action@v2
+        if: steps.uses.outputs.core == 'true'
+        with:
+          channel: stable
+          cache: true
+      - name: Build
+        if: steps.uses.outputs.core == 'true'
+        working-directory: desktop/app
+        run: |
+          flutter pub get
+          flutter build ${{ matrix.build }} --release --dart-define=WATCHY_ASSET_PACKAGE=watchy_core --dart-define=APP_VERSION=0.0.0
+
+  patch-guard:
+    name: Shorebird patch guard
+    if: github.event_name == 'pull_request'
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Compare with ${{ github.base_ref }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          (cd core && flutter pub get --enforce-lockfile >/dev/null)
+          base=$(git merge-base "origin/${{ github.base_ref }}" HEAD)
+          reasons=$(python3 -I .github/scripts/patch_guard.py "$base")
+          if [ -z "$reasons" ]; then
+            echo "No asset, font or plugin change: this can ship to phones as a Shorebird patch." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          {
+            echo "**Needs a full phone release** (mobile.yml), not a Shorebird patch:"
+            echo '```'; printf '%s\n' "$reasons" | head -40; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice::This PR changes assets, fonts or plugins: ship it to phones as a full release, not a patch."
+          gh api "repos/${{ github.repository }}/issues/$PR/labels" -f "labels[]=needs-phone-release" >/dev/null \
+            || echo "::warning::Could not add the needs-phone-release label."
