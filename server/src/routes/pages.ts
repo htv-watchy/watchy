@@ -7,7 +7,8 @@ import { readFileSync } from "node:fs";
 import { normalizeUserCode } from "../crypto.ts";
 import { browserName } from "../devices.ts";
 import { PLATFORMS, type Platform } from "../store.ts";
-import { MSG, err, sameOrigin, sessionOf, setSession, type C, type Ctx, type Env } from "../http.ts";
+import { MSG, err, readJson, sameOrigin, sessionOf, setSession, type C, type Ctx, type Env } from "../http.ts";
+import { needsPasskeyUpgrade, webOrigins } from "../sites.ts";
 import { ICON_SVG, TOKENS_CSS } from "../pages/generated.ts";
 import {
   OS_LABELS, PLATFORM_LABELS, accountPage, adminPage, authorizePage, emailFlowPage, errorPage, linkPage, loginPage, setupPage,
@@ -211,6 +212,86 @@ export function registerPages(app: Hono<Env>, ctx: Ctx) {
     if (!auth) return c.redirect("/login?next=%2Fadmin", 302);
     if (!auth.user.is_admin) return html(c, errorPage("This page is for the admin", "Only the admin account can manage who signs up."), 403);
     return html(c, adminPage({ username: auth.user.username }));
+  });
+
+  // ---- JSON for the website's account pages (watchy-web) ------------------------------------
+  // Same origin only (no CORS). The pages render what these return and post to the same routes
+  // the backend's own pages use, so both sets of pages share one set of rules.
+
+  /** Who is signed in on this browser. */
+  app.get("/api/me", (c) => {
+    const auth = sessionOf(c, ctx);
+    if (!auth) return err(c, 401, MSG.signedOut);
+    const u = auth.user;
+    return c.json({
+      username: u.username, email: u.email, has_password: !!u.password_hash, is_admin: !!u.is_admin,
+      passkey_upgrade: needsPasskeyUpgrade(ctx, u.id),
+    });
+  });
+
+  /** Checks an /authorize request. 400 with `redirect` (the client's error URL) when it is invalid. */
+  app.get("/api/authorize", (c) => {
+    const p = parseAuthorize((k) => c.req.query(k), ctx);
+    if (!p.ok) {
+      const redirect = p.redirectUri ? withParams(p.redirectUri, { error: "invalid_request", ...(p.state ? { state: p.state } : {}) }) : undefined;
+      return c.json({ error: "The app or website sent a sign-in request that Watchy can't accept.", ...(redirect ? { redirect } : {}) }, 400);
+    }
+    const auth = sessionOf(c, ctx);
+    return c.json({
+      device_name: p.deviceName, client_label: p.clientLabel, platform: p.platform,
+      signed_in: !!auth, username: auth?.user.username ?? null,
+    });
+  });
+
+  /** Continue or Cancel on /authorize: {...the query fields, "action": "continue" | "cancel"} → {redirect}. */
+  app.post("/api/authorize", async (c) => {
+    if (!sameOrigin(c, ctx)) return err(c, 403, MSG.forbidden);
+    const body = await readJson(c);
+    if (!body) return err(c, 400, MSG.malformed);
+    const get = (k: string) => (typeof body[k] === "string" ? (body[k] as string) : undefined);
+    const p = parseAuthorize(get, ctx);
+    if (!p.ok) {
+      const redirect = p.redirectUri ? withParams(p.redirectUri, { error: "invalid_request", ...(p.state ? { state: p.state } : {}) }) : undefined;
+      return c.json({ error: MSG.malformed, ...(redirect ? { redirect } : {}) }, 400);
+    }
+    const auth = sessionOf(c, ctx);
+    if (!auth) return err(c, 401, MSG.signedOut);
+    if (get("action") !== "continue") return c.json({ redirect: withParams(p.redirectUri, { error: "access_denied", state: p.state }) });
+    const code = store.addHandoffCode({
+      user_id: auth.user.id, code_challenge: p.challenge, redirect_uri: p.redirectUri,
+      device_name: p.fields.device_name ?? "", platform: p.platform,
+    });
+    log("handoff.approved", { user: auth.user.username, platform: p.platform });
+    return c.json({ redirect: withParams(p.redirectUri, { code, state: p.state }) });
+  });
+
+  /** Looks at a setup link without using it up (link previews). */
+  app.get("/api/setup", (c) => {
+    const t = c.req.query("t") ?? "";
+    const user = t ? store.setupTokenUser(t) : undefined;
+    if (!user) return err(c, 400, "This setup link has expired. Ask the person who runs your Watchy server for a new one.");
+    return c.json({ username: user.username });
+  });
+
+  /** Uses a setup link {t} and signs this browser in. */
+  app.post("/api/setup", async (c) => {
+    if (!sameOrigin(c, ctx)) return err(c, 403, MSG.forbidden);
+    const body = await readJson(c);
+    const t = typeof body?.t === "string" ? body.t : "";
+    const user = t ? store.takeSetupToken(t) : undefined;
+    if (!user || user.disabled_at) return err(c, 400, "This setup link has expired. Ask the person who runs your Watchy server for a new one.");
+    const { token } = store.addDevice(user.id, { kind: "web", platform: "web", name: browserName(c.req.header("user-agent")), version: "" }, true);
+    setSession(c, token);
+    log("auth.ok", { user: user.username, method: "setup_link", kind: "session" });
+    return c.json({ ok: true, username: user.username });
+  });
+
+  // ---- Related Origin Requests --------------------------------------------------------------
+  // Served on both hosts while accounts move: on key.zuxi.me it lets watchy.zuxi.me pages use the
+  // passkeys made for key.zuxi.me (Chrome and Edge 128+, Safari 18+).
+  app.get("/.well-known/webauthn", (c) => {
+    if (!config.legacyOrigin) return c.json({ error: "Not found." }, 404);
+    return c.json({ origins: webOrigins(ctx) });
   });
 
   // ---- App link files ---------------------------------------------------------------------

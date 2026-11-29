@@ -79,6 +79,8 @@ export type Passkey = {
   name: string;
   created_at: number;
   last_used_at: number | null;
+  /** The RP ID it was made for. Null for passkeys from before the move to watchy.zuxi.me. */
+  rp_id: string | null;
 };
 
 export type DeviceCode = {
@@ -214,6 +216,8 @@ export function openStore(path: string, now: () => number = Date.now) {
   if (!userCols.has("email")) db.exec("ALTER TABLE users ADD COLUMN email TEXT");
   if (!userCols.has("email_verified_at")) db.exec("ALTER TABLE users ADD COLUMN email_verified_at INTEGER");
   if (!userCols.has("is_admin")) db.exec("ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0");
+  const passkeyCols = new Set((db.prepare("PRAGMA table_info(passkeys)").all() as { name: string }[]).map((r) => r.name));
+  if (!passkeyCols.has("rp_id")) db.exec("ALTER TABLE passkeys ADD COLUMN rp_id TEXT");
   db.exec("CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users(email) WHERE email IS NOT NULL");
 
   const one = <T>(sql: string, ...params: (string | number | null | Uint8Array)[]) =>
@@ -370,15 +374,16 @@ export function openStore(path: string, now: () => number = Date.now) {
     // passkeys
     passkeysOf: (userId: string) => all<Passkey>("SELECT * FROM passkeys WHERE user_id = ? ORDER BY created_at", userId),
     passkeyById: (credentialId: string) => one<Passkey>("SELECT * FROM passkeys WHERE credential_id = ?", credentialId),
-    addPasskey(p: Omit<Passkey, "created_at" | "last_used_at">) {
+    addPasskey(p: Omit<Passkey, "created_at" | "last_used_at" | "rp_id"> & { rp_id?: string | null }) {
       run(
-        `INSERT INTO passkeys (credential_id, user_id, public_key, sign_count, transports, name, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        p.credential_id, p.user_id, p.public_key, p.sign_count, p.transports, p.name, now(),
+        `INSERT INTO passkeys (credential_id, user_id, public_key, sign_count, transports, name, created_at, rp_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        p.credential_id, p.user_id, p.public_key, p.sign_count, p.transports, p.name, now(), p.rp_id ?? null,
       );
     },
-    usePasskey: (credentialId: string, signCount: number) =>
-      void run("UPDATE passkeys SET sign_count = ?, last_used_at = ? WHERE credential_id = ?", signCount, now(), credentialId),
+    /** Records a sign-in: the counter, the time and the RP ID the assertion carried. */
+    usePasskey: (credentialId: string, signCount: number, rpId?: string) =>
+      void run("UPDATE passkeys SET sign_count = ?, last_used_at = ?, rp_id = COALESCE(?, rp_id) WHERE credential_id = ?", signCount, now(), rpId ?? null, credentialId),
     renamePasskey: (credentialId: string, name: string) =>
       void run("UPDATE passkeys SET name = ? WHERE credential_id = ?", name, credentialId),
     removePasskey: (credentialId: string) => void run("DELETE FROM passkeys WHERE credential_id = ?", credentialId),

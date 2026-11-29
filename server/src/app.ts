@@ -13,6 +13,7 @@ import { registerNative } from "./routes/native.ts";
 import { registerPages } from "./routes/pages.ts";
 import { registerPasskeys } from "./routes/passkeys.ts";
 import { createRelay, registerRemote, type RelayTiming } from "./remote.ts";
+import { isMovedPage, onLegacyHost } from "./sites.ts";
 import type { Store } from "./store.ts";
 import { createResendMailer, type Mailer } from "./mail.ts";
 import { registerEmail } from "./routes/email.ts";
@@ -82,6 +83,17 @@ export function createApp(opts: AppOptions) {
     // posts (Continue on /authorize), and sameOrigin() then rejects them. Other sites still get no referrer.
     c.header("Referrer-Policy", "same-origin");
     c.header("X-Frame-Options", "DENY");
+  });
+
+  // key.zuxi.me during the move: its pages live on watchy.zuxi.me now. Same path and query, so old
+  // app builds that open key.zuxi.me/authorize?… and old TV QR codes land on the new page. The API,
+  // the relay and the well-known files are not redirected (a 301 turns a POST into a GET).
+  app.use("*", async (c, next) => {
+    if ((c.req.method === "GET" || c.req.method === "HEAD") && isMovedPage(c.req.path) && onLegacyHost(c, ctx)) {
+      const url = new URL(c.req.url);
+      return c.redirect(ctx.config.publicOrigin + url.pathname + url.search, 301);
+    }
+    await next();
   });
 
   app.use("*", bodyLimit({ maxSize: 64 * 1024, onError: (c) => err(c, 413, "That request is too large.") }));

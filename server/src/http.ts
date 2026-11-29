@@ -8,6 +8,7 @@ import type { Logger } from "./log.ts";
 import type { Mailer } from "./mail.ts";
 import type { Passwords } from "./passwords.ts";
 import type { Limiter } from "./ratelimit.ts";
+import { siteOrigin } from "./sites.ts";
 import { SESSION_IDLE, type Device, type Store, type User } from "./store.ts";
 
 export type Env = { Variables: { ip: string } };
@@ -69,7 +70,7 @@ export async function readJson(c: C, optional = false): Promise<Record<string, u
 export const str = (v: unknown, max = 1024): string | null => (typeof v === "string" && v.length <= max ? v : null);
 
 /** CSRF protection for cookie routes: an unsafe request must come from our own origin. */
-export const sameOrigin = (c: C, ctx: Ctx) => c.req.header("origin") === ctx.config.publicOrigin;
+export const sameOrigin = (c: C, ctx: Ctx) => c.req.header("origin") === siteOrigin(c, ctx);
 
 export function setSession(c: C, token: string) {
   setCookie(c, SESSION_COOKIE, token, {

@@ -7,6 +7,7 @@ import type { Hono } from "hono";
 import { generateAuthenticationOptions, type AuthenticationResponseJSON, type RegistrationResponseJSON } from "@simplewebauthn/server";
 import { parseDevice } from "../devices.ts";
 import { MSG, appBody, authenticate, err, readJson, str, type C, type Ctx, type Env } from "../http.ts";
+import { needsPasskeyUpgrade, signInRpId, siteRpId, webOrigins } from "../sites.ts";
 import { checkAssertion, cleanName, registrationOptions, savePasskey } from "./passkeys.ts";
 
 const UNKNOWN_PASSKEY = "That passkey isn't registered.";
@@ -26,14 +27,14 @@ export function androidOrigin(fingerprint: string): string | undefined {
 /** Origins a native response may carry: key.zuxi.me (iOS, and Android via the web origin) and each Android signing cert. */
 export function nativeOrigins(ctx: Ctx): string[] {
   const android = ctx.config.androidCertSha256.map(androidOrigin).filter((o): o is string => !!o);
-  return [ctx.config.publicOrigin, ...android];
+  return [...webOrigins(ctx), ...android];
 }
 
 const isCredential = (v: unknown): v is { id: string } =>
   !!v && typeof v === "object" && typeof (v as { id?: unknown }).id === "string";
 
 export function registerNative(app: Hono<Env>, ctx: Ctx) {
-  const { store, log, config } = ctx;
+  const { store, log } = ctx;
 
   // ---- Sign-in ------------------------------------------------------------------------
   app.post("/api/passkey/native/options", async (c) => {
@@ -41,8 +42,11 @@ export function registerNative(app: Hono<Env>, ctx: Ctx) {
     if (ctx.limits.challenge.blocked(ip)) return err(c, 429, MSG.tooMany);
     ctx.limits.challenge.hit(ip);
     // Discoverable credentials, and user verification required: the OS asks for Face ID or a fingerprint.
+    // On watchy.zuxi.me, {"legacy": true} asks for a key.zuxi.me passkey (the app's fallback when
+    // none is found for watchy.zuxi.me). Old builds call key.zuxi.me and get key.zuxi.me.
+    const body = await readJson(c, true);
     const options = await generateAuthenticationOptions({
-      rpID: config.rpId, timeout: 60000, userVerification: "required", allowCredentials: [],
+      rpID: signInRpId(c, ctx, body?.legacy === true), timeout: 60000, userVerification: "required", allowCredentials: [],
     });
     const challengeId = store.addChallenge("native_auth", options.challenge, null);
     return c.json({ challenge_id: challengeId, ...options, allowCredentials: [] });
@@ -66,7 +70,7 @@ export function registerNative(app: Hono<Env>, ctx: Ctx) {
     if (user instanceof Response) return user;
     const { device: d, token } = store.addDevice(user.id, device);
     log("auth.ok", { user: user.username, method: "native_passkey", kind: d.kind });
-    return c.json(appBody(ctx, token, d.id, user.username));
+    return c.json({ ...appBody(ctx, token, d.id, user.username), passkey_upgrade: needsPasskeyUpgrade(ctx, user.id) });
   });
 
   // ---- Adding a passkey from the app (device token) ------------------------------------
@@ -75,7 +79,7 @@ export function registerNative(app: Hono<Env>, ctx: Ctx) {
   app.post("/api/passkey/native/register/options", async (c) => {
     const auth = bearer(c);
     if (auth instanceof Response) return auth;
-    const options = await registrationOptions(ctx, auth.user, "required");
+    const options = await registrationOptions(ctx, auth.user, "required", siteRpId(c, ctx));
     const challengeId = store.addChallenge("native_register", options.challenge, auth.user.id);
     return c.json({ challenge_id: challengeId, ...options });
   });

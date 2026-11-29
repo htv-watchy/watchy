@@ -68,7 +68,7 @@ test("a passkey can be added, then used to sign in on a fresh browser", async ()
   assert.deepEqual(body, { id: key.id.toString("base64url"), name: "Test key" });
   const list = await (await b.send("GET", "/api/passkeys")).json();
   assert.equal(list.length, 1);
-  assert.deepEqual(Object.keys(list[0]).sort(), ["created_at", "id", "last_used_at", "name"]);
+  assert.deepEqual(Object.keys(list[0]).sort(), ["created_at", "id", "last_used_at", "legacy", "name"]);
 
   const fresh = browser(s);
   const optsRes = await fresh.send("POST", "/api/passkey/options", {});
@@ -80,7 +80,7 @@ test("a passkey can be added, then used to sign in on a fresh browser", async ()
   const credential = key.authenticate(opts);
   const res = await fresh.send("POST", "/api/passkey/verify", { credential });
   assert.equal(res.status, 200);
-  assert.deepEqual(await res.json(), { ok: true, username: "alice" });
+  assert.deepEqual(await res.json(), { ok: true, username: "alice", passkey_upgrade: false });
   assert.ok(sessionCookie(res));
   assert.ok(fresh.jar.has("key_session"));
   assert.equal((await fresh.send("GET", "/api/devices")).status, 200);

@@ -6,6 +6,13 @@ export type Config = {
   htvBaseUrl: string;
   publicOrigin: string;
   rpId: string;
+  /**
+   * The old public origin (key.zuxi.me) while accounts move to watchy.zuxi.me. Empty: off. On
+   * this host, pages answer 301 to `publicOrigin`; the API, the relay and the well-known files stay.
+   */
+  legacyOrigin: string;
+  /** The RP ID passkeys made on `legacyOrigin` belong to. Defaults to its host; empty when off. */
+  legacyRpId: string;
   keyDb: string;
   port: number;
   trustProxy: string[];
@@ -27,12 +34,20 @@ const origin = (v: string | undefined, fallback: string) => {
   return new URL(raw).origin;
 };
 
+function legacy(env: Record<string, string | undefined>) {
+  const raw = (env.LEGACY_ORIGIN ?? "").trim();
+  if (!raw) return { legacyOrigin: "", legacyRpId: "" };
+  const legacyOrigin = new URL(raw).origin;
+  return { legacyOrigin, legacyRpId: (env.LEGACY_RP_ID ?? "").trim() || new URL(legacyOrigin).hostname };
+}
+
 export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
   return {
     htvSecret: (env.HTV_SECRET ?? "").trim(),
     htvBaseUrl: ((env.HTV_BASE_URL ?? "").trim() || "https://tv.zuxi.me").replace(/\/+$/, ""),
     publicOrigin: origin(env.PUBLIC_ORIGIN, "https://key.zuxi.me"),
     rpId: (env.RP_ID ?? "").trim() || "key.zuxi.me",
+    ...legacy(env),
     keyDb: (env.KEY_DB ?? "").trim() || "/data/key.db",
     port: Number(env.PORT) || 8790,
     trustProxy: list(env.TRUST_PROXY),
