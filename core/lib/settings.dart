@@ -170,7 +170,7 @@ class _SettingsViewState extends State<SettingsView> {
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: phone ? double.infinity : 600),
         child: ListView(
-          padding: EdgeInsets.fromLTRB(20, phone ? 4 : 0, 20, 24),
+          padding: EdgeInsets.fromLTRB(20, phone ? 4 : 0, 20, 24 + MediaQuery.paddingOf(context).bottom), // clear of the floating nav
           children: [
             Padding(padding: const EdgeInsets.only(bottom: 24), child: Text('Settings', style: t.title1.copyWith(color: c.text, height: 34 / 28))),
             overline('APPEARANCE'),

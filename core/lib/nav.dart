@@ -14,44 +14,53 @@ enum FormFactor {
       : width <= 1100
           ? tablet
           : desktop;
-  static FormFactor of(BuildContext context) =>
-      forWidth(MediaQuery.sizeOf(context).width);
+  static FormFactor of(BuildContext context) => forWidth(MediaQuery.sizeOf(context).width);
   bool get touch => this != desktop;
 }
 
 /// The three phone and tablet destinations, in bottom nav order (Shell's tab index).
-const navTabs = [
-  ('Home', Ph.home),
-  ('Guide', Ph.guide),
-  ('Settings', Ph.settings)
-];
+const navTabs = [('Home', Ph.home), ('Guide', Ph.guide), ('Settings', Ph.settings)];
 
-/// Phone and tablet bottom nav (Figma "Tab bar / Phone" 28:136): surface fill, stroke top border,
-/// 120-wide items 24 apart. Selected: text icon and label with a 4×24 accent bar; rest: dim.
+/// Phone and tablet bottom nav: a floating rounded pill, inset 16 from the sides and above the
+/// bottom safe area, at most 420 wide. The Shell's Scaffold uses `extendBody`, so content scrolls
+/// behind it; scroll views add `MediaQuery.paddingOf(context).bottom` so their last row clears it.
+/// Selected: text icon and label with a 4×24 accent bar; rest: dim.
 class BottomNav extends StatelessWidget {
   final int selected;
   final ValueChanged<int> onSelect;
   const BottomNav({super.key, required this.selected, required this.onSelect});
 
+  /// Gap under the pill: the safe area (home indicator) plus 4, or 12 without one.
+  static double bottomGap(BuildContext context) {
+    final b = MediaQuery.viewPaddingOf(context).bottom;
+    return b > 0 ? b + 4 : 12;
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.c;
-    final bottom = MediaQuery.paddingOf(context).bottom;
-    return Container(
-      decoration: BoxDecoration(
-          color: c.surface, border: Border(top: BorderSide(color: c.stroke))),
-      padding: EdgeInsets.only(top: 6, bottom: bottom > 8 ? bottom : 8),
-      child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        for (final (i, (label, icon)) in navTabs.indexed) ...[
-          if (i > 0) const SizedBox(width: 24),
-          Flexible(
-              child: _NavItem(
-                  label: label,
-                  icon: icon,
-                  selected: i == selected,
-                  onTap: () => onSelect(i))),
-        ],
-      ]),
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 0, 16, bottomGap(context)),
+      child: Center(
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Material(
+            key: const ValueKey('bottom-nav-pill'),
+            color: c.surface.withValues(alpha: .96),
+            elevation: 8,
+            shadowColor: Colors.black54,
+            shape: StadiumBorder(side: BorderSide(color: c.stroke)),
+            clipBehavior: Clip.antiAlias,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              child: Row(children: [
+                for (final (i, (label, icon)) in navTabs.indexed) Expanded(child: _NavItem(label: label, icon: icon, selected: i == selected, onTap: () => onSelect(i))),
+              ]),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -61,11 +70,7 @@ class _NavItem extends StatelessWidget {
   final IconData icon;
   final bool selected;
   final VoidCallback onTap;
-  const _NavItem(
-      {required this.label,
-      required this.icon,
-      required this.selected,
-      required this.onTap});
+  const _NavItem({required this.label, required this.icon, required this.selected, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -78,17 +83,16 @@ class _NavItem extends StatelessWidget {
       label: label,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(24),
         focusColor: c.accent.withValues(alpha: .25),
         child: SizedBox(
-          width: 120,
+          width: double.infinity,
           child: Padding(
             padding: const EdgeInsets.only(top: 8, bottom: 6),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Icon(icon, size: 24, color: fg),
               const SizedBox(height: 2),
-              Text(label,
-                  style: context.type.labelXS.copyWith(color: fg), maxLines: 1),
+              Text(label, style: context.type.labelXS.copyWith(color: fg), maxLines: 1),
               const SizedBox(height: 2),
               SelectedBar(selected),
             ]),
@@ -107,8 +111,6 @@ class SelectedBar extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         width: 24,
         height: 4,
-        decoration: BoxDecoration(
-            color: selected ? context.c.accent : Colors.transparent,
-            borderRadius: BorderRadius.circular(2)),
+        decoration: BoxDecoration(color: selected ? context.c.accent : Colors.transparent, borderRadius: BorderRadius.circular(2)),
       );
 }

@@ -138,6 +138,16 @@ void main() {
       });
     }
 
+    testWidgets('phone hero: 16:9 art across the top of the card, the info below it', (t) async {
+      await pump(t);
+      final card = t.getRect(find.byType(PageView));
+      final art = t.getRect(find.descendant(of: find.byType(PageView), matching: find.byType(AspectRatio)).first);
+      expect(art.top, card.top);
+      expect(art.width / art.height, closeTo(16 / 9, .01));
+      expect(t.getRect(find.descendant(of: find.byType(PageView), matching: find.text('Oilers at Canucks'))).top, greaterThan(art.bottom));
+      expect(t.getRect(find.widgetWithText(FilledButton, 'Watch')).top, greaterThan(art.bottom));
+    });
+
     testWidgets('desktop keeps the list Home', (t) async {
       await pump(t, size: const Size(1440, 900));
       expect(find.byType(TouchHome), findsNothing);

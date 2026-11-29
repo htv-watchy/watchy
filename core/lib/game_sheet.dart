@@ -27,6 +27,31 @@ String whenLabel(DateTime t, DateTime now) {
   return switch (day) { 0 => fmtTime(t), 1 => 'Tomorrow, ${fmtTime(t)}', _ => '${days[t.weekday - 1]}, ${fmtTime(t)}' };
 }
 
+/// The preview's lines (watchy/docs/game-previews.md): the matchup with the local start time, then
+/// the team streaks and player notes when the server has them.
+List<String> previewLines(Preview p, DateTime now) => [
+      '${p.matchup}  ·  ${whenLabel(p.start, now)}',
+      if (p.teamStreaks != null) p.teamStreaks!,
+      if (p.playerNotes != null) p.playerNotes!,
+    ];
+
+/// A game's description, one paragraph per line, in PT Sans. [maxLines] caps each line (hero: 2).
+class PreviewText extends StatelessWidget {
+  final Preview preview;
+  final TextStyle style;
+  final int? maxLines;
+  const PreviewText(this.preview, {super.key, required this.style, this.maxLines});
+
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+        for (final (i, l) in previewLines(preview, DateTime.now()).indexed)
+          Padding(
+            padding: EdgeInsets.only(top: i == 0 ? 0 : 4),
+            child: Text(l, maxLines: maxLines, overflow: maxLines == null ? null : TextOverflow.ellipsis, style: style),
+          ),
+      ]);
+}
+
 String broadcastCount(int n) => '$n ${n == 1 ? 'broadcast' : 'broadcasts'}';
 
 /// The line under a broadcast's name: Home feed / Away feed, or nothing.
@@ -133,6 +158,7 @@ class GameSheet extends StatelessWidget {
             const SizedBox(height: 10),
             Text(gameName(g), style: t.title1.copyWith(color: c.text)),
             if (when.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text(when, style: t.body.copyWith(color: c.dim))),
+            if (g.preview != null) Padding(padding: const EdgeInsets.only(top: 12), child: PreviewText(g.preview!, style: t.body.copyWith(color: c.text))),
             const SizedBox(height: 28),
             Text('CHOOSE A BROADCAST', style: t.overline.copyWith(color: c.faint)),
             const SizedBox(height: 12),

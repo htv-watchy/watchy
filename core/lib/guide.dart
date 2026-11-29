@@ -310,7 +310,7 @@ class _TouchGuideState extends State<_TouchGuide> {
         Expanded(
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(), // pull to refresh even when the grid fits
-            padding: const EdgeInsets.only(top: 6, bottom: 24),
+            padding: EdgeInsets.only(top: 6, bottom: 24 + MediaQuery.paddingOf(context).bottom), // clear of the floating nav
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               SizedBox(
                 width: pad + col,

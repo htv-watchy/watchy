@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
+import 'models.dart' show Preview;
 import 'updater.dart' show appVersion;
 
 /// Sign-in v2 on the key backend (`watchy/docs/pi-auth-service.md`).
@@ -232,6 +233,19 @@ class AuthClient {
       429 => throw ApiException(err ?? 'Too many tries. Wait a few minutes and try again.'),
       _ => throw ApiException(err ?? 'Something went wrong (${r.statusCode})'),
     };
+  }
+
+  /// Game descriptions (`GET /api/previews`, watchy/docs/game-previews.md). Any failure, a 401
+  /// (signed out) included, gives an empty list: the app then shows no descriptions.
+  Future<List<Preview>> previews(String token) async {
+    try {
+      final r = await _http.get(Uri.parse('$authOrigin/api/previews'), headers: {'Authorization': 'Bearer $token'}).timeout(const Duration(seconds: 20));
+      if (r.statusCode != 200) return const [];
+      final list = (jsonDecode(utf8.decode(r.bodyBytes)) as Map)['previews'];
+      return [for (final j in list is List ? list : const []) Preview.fromJson(j)].whereType<Preview>().toList();
+    } catch (_) {
+      return const [];
+    }
   }
 
   /// The TV that shows [code] (normalised, no dash).

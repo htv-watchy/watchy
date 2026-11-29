@@ -357,4 +357,44 @@ void main() {
       expect(cast, 1);
     });
   });
+
+  group('Home: TV chip and Watch on button', () {
+    testWidgets('chip names the Wi-Fi TV, opens and dismisses; hidden while a TV is picked or none is on Wi-Fi', (t) async {
+      final remote = FakeRemote()..tvs = [tvRow('a', 'Living Room TV', ReceiverReach.wifi), tvRow('b', 'Den', ReceiverReach.internet)];
+      var opened = 0, dismissed = 0;
+      await pump(t, Scaffold(body: TvAvailableChip(remote: remote, onOpen: () => opened++, onDismiss: () => dismissed++)));
+      expect(find.text('Living Room TV available'), findsOneWidget);
+      await t.tap(find.text('Living Room TV available'));
+      await t.tap(find.byTooltip('Dismiss'));
+      expect((opened, dismissed), (1, 1));
+      remote.pick(remote.tvs.first);
+      await t.pump();
+      expect(find.text('Living Room TV available'), findsNothing);
+      remote
+        ..picked = null
+        ..tvs = [tvRow('b', 'Den', ReceiverReach.internet)]
+        ..notifyListeners();
+      await t.pump();
+      expect(find.textContaining('available'), findsNothing);
+    });
+
+    testWidgets('chip counts several Wi-Fi TVs', (t) async {
+      final remote = FakeRemote()..tvs = [tvRow('a', 'Living Room TV', ReceiverReach.wifi), tvRow('b', 'Den', ReceiverReach.wifi)];
+      await pump(t, Scaffold(body: TvAvailableChip(remote: remote, onOpen: () {}, onDismiss: () {})));
+      expect(find.text('2 TVs available'), findsOneWidget);
+    });
+
+    testWidgets('Watch on button: accent and "Connected to" while a TV is connected', (t) async {
+      final remote = FakeRemote();
+      var taps = 0;
+      await pump(t, Scaffold(body: CastButton(remote: remote, onPressed: () => taps++)));
+      await t.tap(find.byTooltip('Watch on another device'));
+      expect(taps, 1);
+      remote.pick(tvRow('a', 'Living Room TV', ReceiverReach.wifi));
+      await t.pump();
+      expect(find.byTooltip('Connected to Living Room TV'), findsOneWidget);
+      final icon = t.widget<Icon>(find.byType(Icon));
+      expect(icon.color, WatchyColors.dark.accent);
+    });
+  });
 }

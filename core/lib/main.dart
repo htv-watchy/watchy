@@ -156,10 +156,11 @@ class _ShellState extends State<Shell> {
   int _tab = 0;
   List<Channel>? _channels;
   List<Programme> _guide = const [];
+  List<Preview> _previews = const [];
   String? _error;
   Timer? _refresh, _tick, _updates;
   Update? _update;
-  bool _prompted = false, _resumeInstall = false;
+  bool _prompted = false, _resumeInstall = false, _tvChipHidden = false;
   AppLifecycleListener? _life;
   RemoteControl? _remote;
 
@@ -217,11 +218,14 @@ class _ShellState extends State<Shell> {
 
   Future<void> _load() async {
     try {
+      // Game descriptions refresh with the guide; a failed call shows none (never throws).
+      final pv = widget.api.previews();
       final ch = await widget.api.channels();
       List<Programme>? g;
       try { g = await widget.api.guide(); } catch (_) {}
+      final previews = await pv;
       if (!mounted) return;
-      setState(() { _channels = ch; _guide = g ?? _guide; _error = null; });
+      setState(() { _channels = ch; _guide = g ?? _guide; _previews = previews; _error = null; });
     } on AuthException catch (e) {
       if (mounted) widget.onSignOut(e.message);
     } on ApiException catch (e) {
@@ -231,7 +235,7 @@ class _ShellState extends State<Shell> {
   }
 
   void _play(Channel c) {
-    final games = buildGames(_channels ?? const [], _guide);
+    final games = buildGames(_channels ?? const [], _guide, null, _previews);
     final queue = [for (final g in games) ...g.feeds];
     Navigator.of(context).push(PageRouteBuilder(
       pageBuilder: (_, __, ___) => PlayerScreen(api: widget.api, onSignOut: widget.onSignOut, queue: queue, index: queue.indexWhere((x) => x.id == c.id).clamp(0, queue.length - 1), onCast: _remote == null ? null : (c) => _watchOn(c, fromPlayer: true)),
@@ -251,12 +255,22 @@ class _ShellState extends State<Shell> {
     _openRemote();
   }
 
+  /// Header button and TV chip: pick a TV, connect, then show the remote.
+  Future<void> _pickTv() async {
+    final remote = _remote;
+    if (remote == null) return;
+    final tv = await showWatchOnSheet(context, remote);
+    if (tv == null || !mounted) return;
+    remote.connect(tv);
+    _openRemote();
+  }
+
   void _openRemote() => Navigator.of(context).push(MaterialPageRoute(builder: (_) => RemoteScreen(remote: _remote!)));
 
   @override
   Widget build(BuildContext context) {
     final c = context.c;
-    final live = (_channels == null) ? null : buildGames(_channels!, _guide);
+    final live = (_channels == null) ? null : buildGames(_channels!, _guide, null, _previews);
     _remote?.games = live ?? const [];
     final form = FormFactor.of(context);
     // A desktop window at 1100 px or narrower gets the tablet layout: it keeps the Ctrl shortcuts,
@@ -355,13 +369,29 @@ class _ShellState extends State<Shell> {
                 if (updaterSupported() && !settings) IconButton(tooltip: 'Refresh', onPressed: _load, icon: Icon(Ph.retry, color: c.dim, size: 24)),
                 if (_update != null)
                   IconButton(tooltip: 'Update to ${_update!.version}', onPressed: () => _install(_update!), icon: Icon(Ph.update, color: c.accent, size: 24)),
+                if (_remote != null && !settings) CastButton(remote: _remote!, onPressed: _pickTv),
               ]),
             ),
-          Expanded(child: body),
-          // While a TV is playing: what it shows, on Home.
-          if (_remote != null && _tab == 0) RemoteMiniBar(remote: _remote!, onOpen: _openRemote),
+          // A Watchy TV on this Wi-Fi: a dismissible chip on Home.
+          if (_remote != null && _tab == 0 && !_tvChipHidden) TvAvailableChip(remote: _remote!, onOpen: _pickTv, onDismiss: () => setState(() => _tvChipHidden = true)),
+          Expanded(
+            // Builder: the Scaffold's MediaQuery (bottom padding = the floating nav).
+            child: Builder(builder: (context) => Stack(children: [
+              Positioned.fill(child: body),
+              // While a TV is playing: what it shows, on Home, floating above the nav.
+              if (_remote != null && _tab == 0)
+                Positioned(
+                  left: 16,
+                  right: 16,
+                  bottom: MediaQuery.paddingOf(context).bottom + 8,
+                  child: ClipRRect(borderRadius: BorderRadius.circular(16), child: RemoteMiniBar(remote: _remote!, onOpen: _openRemote)),
+                ),
+            ])),
+          ),
         ]),
       ),
+      // Floating pill: content scrolls behind it (scroll views pad by MediaQuery's bottom padding).
+      extendBody: true,
       bottomNavigationBar: BottomNav(selected: _tab, onSelect: (i) => setState(() => _tab = i)),
     );
   }

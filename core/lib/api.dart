@@ -131,6 +131,12 @@ class Api {
       return parseM3U(await _playlist());
     }
   }
+  /// Game descriptions from the key backend; empty without a device token or on any failure.
+  Future<List<Preview>> previews() async {
+    final t = _tok;
+    return t == null ? const [] : auth.previews(t);
+  }
+
   Future<List<Programme>> guide() async => parseXmltv(await _get('guide.xml', prefs.getString('guide')));
 }
 

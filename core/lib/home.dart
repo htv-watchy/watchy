@@ -113,7 +113,7 @@ class TouchHome extends StatelessWidget {
     void open(Game g) => showGameSheet(context, g, onPlay: onPlay, onCast: onCast, format: format);
     final featured = (live.isNotEmpty ? live : next).take(4).toList();
     return ListView(
-      padding: const EdgeInsets.only(top: 4, bottom: 28),
+      padding: EdgeInsets.only(top: 4, bottom: 28 + MediaQuery.paddingOf(context).bottom), // clear of the floating nav
       children: [
         _Hero(featured, phone: phone, onWatch: (g) => onPlay(g.feeds.first), onOpen: open),
         if (live.isNotEmpty) _Rail('Live now', live, phone: phone, onOpen: open),
@@ -124,7 +124,8 @@ class TouchHome extends StatelessWidget {
   }
 }
 
-/// Featured games, one page each, with page dots. Phone: 358×440 cards, art on top; tablet: 786×420, art to the right.
+/// Featured games, one page each, with page dots. Phone: 16:9 art on top with the info below it, as tall as the
+/// tallest featured card; tablet: 786×420, art to the right.
 class _Hero extends StatefulWidget {
   final List<Game> games;
   final bool phone;
@@ -143,7 +144,7 @@ class _HeroState extends State<_Hero> {
     final pad = phone ? 16.0 : 24.0;
     return Column(children: [
       SizedBox(
-        height: phone ? 440 : 420,
+        height: phone ? _phoneHeight(context, MediaQuery.sizeOf(context).width - 2 * pad) : 420,
         child: PageView.builder(
           itemCount: games.length,
           onPageChanged: (i) => setState(() => _page = i),
@@ -170,6 +171,26 @@ class _HeroState extends State<_Hero> {
       SizedBox(height: phone ? 28 : 32),
     ]);
   }
+
+  /// Phone: one height for every page, the tallest card's: the 16:9 art plus its info below.
+  double _phoneHeight(BuildContext context, double width) {
+    final t = context.type, base = DefaultTextStyle.of(context).style, scaler = MediaQuery.textScalerOf(context), w = width - 2 * _HeroCard.phoneInset, now = DateTime.now();
+    double text(String s, TextStyle style, int? maxLines) =>
+        (TextPainter(text: TextSpan(text: s, style: base.merge(style)), maxLines: maxLines, textDirection: TextDirection.ltr, textScaler: scaler)..layout(maxWidth: w)).height;
+    var info = 0.0;
+    for (final g in widget.games) {
+      final status = text('LIVE', t.badge, 1) + 6 > text('Live now', t.bodyS, 1) ? text('LIVE', t.badge, 1) + 6 : text('Live now', t.bodyS, 1);
+      var h = status + 8 + text(gameName(g), t.title1, 2);
+      final p = g.preview;
+      if (p != null) {
+        for (final (i, l) in previewLines(p, now).indexed) { h += (i == 0 ? 8 : 4) + text(l, t.bodyS, 2); }
+      } else {
+        h += 8 + text(_HeroCard.broadcastsLine(g), t.body, 1);
+      }
+      if (h > info) info = h;
+    }
+    return width * 9 / 16 + _HeroCard.phoneInfoPad.vertical + info + 16 + 46 + 2;
+  }
 }
 
 class _HeroCard extends StatelessWidget {
@@ -178,48 +199,69 @@ class _HeroCard extends StatelessWidget {
   final ValueChanged<Game> onWatch, onOpen;
   const _HeroCard(this.g, {required this.phone, required this.onWatch, required this.onOpen});
 
+  /// Phone: the info sits below the art, inset by these.
+  static const phoneInset = 20.0;
+  static const phoneInfoPad = EdgeInsets.fromLTRB(phoneInset, 16, phoneInset, 20);
+  static String broadcastsLine(Game g) => '${broadcastCount(g.feeds.length)}: ${g.feeds.map((f) => f.provider).join(', ')}';
+
   @override
   Widget build(BuildContext context) {
-    final names = g.feeds.map((f) => f.provider).toList();
     final status = [g.live ? 'Live now' : (g.start != null ? whenLabel(g.start!, DateTime.now()) : 'Starting soon'), if (g.desc?.isNotEmpty ?? false) g.desc!].join('  ·  ');
     // Pinned Dark: the card sits on artwork in both themes.
     return AlwaysDark(
       child: Builder(builder: (context) {
         final c = context.c, t = context.type;
-        final info = Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+        final info = Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: phone ? MainAxisSize.max : MainAxisSize.min, children: [
           Row(children: [LiveBadge(g.live), const SizedBox(width: 8), Flexible(child: Text(status, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.bodyS.copyWith(color: c.dim)))]),
           const SizedBox(height: 8),
           Text(gameName(g), maxLines: 2, overflow: TextOverflow.ellipsis, style: t.title1.copyWith(color: c.text)),
-          const SizedBox(height: 8),
-          Text('${broadcastCount(names.length)}: ${names.join(', ')}', maxLines: 1, overflow: TextOverflow.ellipsis, style: t.body.copyWith(color: c.dim)),
-          const SizedBox(height: 16),
+          if (g.preview != null)
+            Padding(padding: const EdgeInsets.only(top: 8), child: PreviewText(g.preview!, maxLines: 2, style: t.bodyS.copyWith(color: c.text)))
+          // Phone with a description: the broadcasts are one tap away (Broadcasts), so the line goes.
+          else ...[
+            const SizedBox(height: 8),
+            Text(broadcastsLine(g), maxLines: 1, overflow: TextOverflow.ellipsis, style: t.body.copyWith(color: c.dim)),
+          ],
+          phone ? const Spacer() : const SizedBox(height: 16),
           Row(mainAxisSize: phone ? MainAxisSize.max : MainAxisSize.min, children: [
             _expand(phone, _HeroButton('Watch', Ph.play, primary: true, onTap: () => onWatch(g))),
             const SizedBox(width: 12),
             _expand(phone, _HeroButton('Broadcasts', Ph.broadcasts, onTap: () => onOpen(g))),
           ]),
         ]);
+        // Phone: the 16:9 art fills the card's top; everything else sits below it.
+        if (phone) {
+          return ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: ColoredBox(
+              color: c.surfaceHi,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                AspectRatio(
+                  aspectRatio: 16 / 9,
+                  child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => onOpen(g), child: MatchupArt(g)),
+                ),
+                Expanded(child: Padding(padding: phoneInfoPad, child: info)),
+              ]),
+            ),
+          );
+        }
         return ClipRRect(
           borderRadius: BorderRadius.circular(16),
           child: ColoredBox(
             color: c.surfaceHi,
             child: Stack(children: [
-              if (phone)
-                Positioned(left: 0, right: 0, top: 20, height: 300, child: MatchupArt(g))
-              else
-                Positioned(left: 120, right: 0, top: 0, bottom: 0, child: MatchupArt(g)),
-              Positioned.fill(
+              Positioned(left: 120, right: 0, top: 0, bottom: 0, child: MatchupArt(g)),
+              const Positioned.fill(
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    gradient: phone
-                        ? const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: [.3, .72, 1], colors: [Color(0x000A0F16), Color(0xEB0A0F16), Color(0xFF0A0F16)])
-                        : const LinearGradient(begin: Alignment.centerLeft, end: Alignment.centerRight, stops: [0, .5, .85], colors: [Color(0xD90A0F16), Color(0xA60A0F16), Color(0x000A0F16)]), // light enough that the away team shows through
+                    // light enough that the away team shows through
+                    gradient: LinearGradient(begin: Alignment.centerLeft, end: Alignment.centerRight, stops: [0, .5, .85], colors: [Color(0xD90A0F16), Color(0xA60A0F16), Color(0x000A0F16)]),
                   ),
                 ),
               ),
               // Tap the artwork for the game sheet; the buttons sit above it.
               Positioned.fill(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => onOpen(g))),
-              Positioned(left: phone ? 20 : 32, right: phone ? 20 : null, bottom: phone ? 24 : 32, child: phone ? info : ConstrainedBox(constraints: const BoxConstraints(maxWidth: 420), child: info)),
+              Positioned(left: 32, bottom: 32, child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 420), child: info)),
             ]),
           ),
         );

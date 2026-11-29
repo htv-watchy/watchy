@@ -431,3 +431,85 @@ class RemoteMiniBar extends StatelessWidget {
         },
       );
 }
+
+/// Home header button "Watch on another device": opens the TV picker. Accent while a TV is connected.
+class CastButton extends StatelessWidget {
+  final RemoteControl remote;
+  final VoidCallback onPressed;
+  const CastButton({super.key, required this.remote, required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: remote,
+        builder: (context, _) {
+          final on = remote.active && (remote.status == RemoteStatus.direct || remote.status == RemoteStatus.relay);
+          return IconButton(
+            tooltip: on ? 'Connected to ${remote.targetName}' : 'Watch on another device',
+            isSelected: on,
+            onPressed: onPressed,
+            icon: Icon(Ph.cast, size: 24, color: on ? context.c.accent : context.c.dim),
+          );
+        },
+      );
+}
+
+/// The TVs this phone found on the Wi-Fi (direct path), for the Home chip.
+List<RemoteReceiver> wifiTvs(RemoteControl remote) => [for (final r in remote.receivers) if (r.reach == ReceiverReach.wifi) r];
+
+/// A small Home chip when a Watchy TV is on this Wi-Fi and no TV is picked yet: "Living Room TV
+/// available". Tapping opens the picker; the close button hides it ([onDismiss]).
+class TvAvailableChip extends StatelessWidget {
+  final RemoteControl remote;
+  final VoidCallback onOpen, onDismiss;
+  const TvAvailableChip({super.key, required this.remote, required this.onOpen, required this.onDismiss});
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: remote,
+        builder: (context, _) {
+          final tvs = wifiTvs(remote);
+          if (tvs.isEmpty || remote.active) return const SizedBox.shrink();
+          final c = context.c, t = context.type;
+          final name = tvs.first.name.trim().isEmpty ? 'A Watchy TV' : tvs.first.name.trim();
+          final label = tvs.length == 1 ? '$name available' : '${tvs.length} TVs available';
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Material(
+                color: c.surface,
+                shape: StadiumBorder(side: BorderSide(color: c.stroke)),
+                clipBehavior: Clip.antiAlias,
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Flexible(
+                    child: Semantics(
+                      button: true,
+                      label: '$label. Open Watch on',
+                      excludeSemantics: true,
+                      child: InkWell(
+                        onTap: onOpen,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(14, 8, 4, 8),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            Icon(Ph.device, size: 16, color: c.accent),
+                            const SizedBox(width: 8),
+                            Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.labelS.copyWith(color: c.text))),
+                          ]),
+                        ),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Dismiss',
+                    onPressed: onDismiss,
+                    visualDensity: VisualDensity.compact,
+                    constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+                    icon: Icon(Ph.close, size: 16, color: c.dim),
+                  ),
+                ]),
+              ),
+            ),
+          );
+        },
+      );
+}

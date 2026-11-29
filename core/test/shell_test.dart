@@ -64,6 +64,12 @@ void main() {
       (t) async {
     final signOuts = await pumpShell(t, const Size(390, 844));
     expect(find.byType(BottomNav), findsOneWidget);
+    // Floating pill: inset from the edges and above the bottom, content behind it.
+    final pill = t.getRect(find.byKey(const ValueKey('bottom-nav-pill')));
+    expect(pill.left, greaterThanOrEqualTo(16));
+    expect(pill.right, lessThanOrEqualTo(390 - 16));
+    expect(pill.bottom, lessThanOrEqualTo(844 - 12));
+    expect(t.widget<Scaffold>(find.byType(Scaffold).first).extendBody, isTrue);
     expect(find.byTooltip('Sign out'), findsNothing); // no desktop header
     await t.tap(find.bySemanticsLabel('Settings'));
     await t.pump();
