@@ -34,7 +34,7 @@ after 3 boards or tables in a row fail, the rest of the run is skipped.
 | Table | Holds |
 |---|---|
 | `leaders` | One row per board, season, game type and player: `position`, `rank` (`T7` for ties, as on the page), player, team, `value`, `headshot_url`, `team_logo_url` |
-| `<entity>_<report>_season` | One row per player (or team) per season and game type, every field the feed gives. `_key` is `<id>:<season>:<gameType>` |
+| `<entity>_<report>_season` | One row per player (or team) per season and game type, every field the feed gives. `_key` is `<id>:<season>:<gameType>` (team days between games adds `:<daysRest>`: one row per team per days-rest bucket) |
 | `<entity>_<report>_game` | One row per player (or team) per game. `_key` is `<id>:<gameId>` |
 | `stats_tables` | Each report table's columns and last pull |
 | `stats_runs`, `stats_run_items` | The run log: trigger, scope, requests, and per board/table the rows, the feed's total, new and changed rows, pages and error |
