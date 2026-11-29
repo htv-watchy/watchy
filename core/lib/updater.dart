@@ -14,12 +14,14 @@ import 'ui.dart';
 /// installer (MainActivity's `tech.fenna.watchy/update` channel); iOS (Ad Hoc) opens the
 /// itms-services link to the install page's manifest. Both are off in store builds.
 const appVersion = String.fromEnvironment('APP_VERSION', defaultValue: '0.0.0');
+/// Desktop builds update from this repo; the phone app (watchy-mobile defines.json) passes htv-watchy/watchy-mobile.
 const _repo = String.fromEnvironment('UPDATE_REPO', defaultValue: 'htv-watchy/watchy-app');
 
 /// `--dart-define=STORE_BUILD=true` for builds meant for a store (the Play AAB): no phone self-update.
 const storeBuild = bool.fromEnvironment('STORE_BUILD');
 
-/// The manifest that the GitHub Pages install page serves for the latest signed IPA (app.yml `install-page`).
+/// The manifest that the GitHub Pages install page serves for the latest signed IPA. watchy-mobile builds the
+/// page and this repo's install-page.yml deploys it, so the URL stays the same for phones on 2.6.0 or older.
 const iosManifestUrl = String.fromEnvironment('UPDATE_IOS_MANIFEST', defaultValue: 'https://htv-watchy.github.io/watchy-app/manifest.plist');
 
 /// The over-the-air install link iOS opens for [manifest].

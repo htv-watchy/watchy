@@ -8,22 +8,22 @@ import 'ui.dart';
 
 /// Phosphor Regular glyphs for the avatar icons (the contract's names; codepoints from phosphor_flutter 2.1.0).
 const avatarGlyphs = <String, IconData>{
-  'hockey': IconData(0xec86, fontFamily: 'Phosphor'),
-  'trophy': IconData(0xe67e, fontFamily: 'Phosphor'),
-  'star': IconData(0xe46a, fontFamily: 'Phosphor'),
-  'lightning': IconData(0xe2de, fontFamily: 'Phosphor'),
-  'fire': IconData(0xe242, fontFamily: 'Phosphor'),
-  'snowflake': IconData(0xe5aa, fontFamily: 'Phosphor'),
-  'rocket': IconData(0xe3fc, fontFamily: 'Phosphor'),
-  'crown': IconData(0xe614, fontFamily: 'Phosphor'),
-  'ghost': IconData(0xe62a, fontFamily: 'Phosphor'),
-  'cat': IconData(0xe748, fontFamily: 'Phosphor'),
-  'dog': IconData(0xe74a, fontFamily: 'Phosphor'),
-  'bird': IconData(0xe72c, fontFamily: 'Phosphor'),
-  'smiley': IconData(0xe436, fontFamily: 'Phosphor'),
-  'popcorn': IconData(0xeb4e, fontFamily: 'Phosphor'),
-  'game-controller': IconData(0xe26e, fontFamily: 'Phosphor'),
-  'heart': IconData(0xe2a8, fontFamily: 'Phosphor'),
+  'hockey': IconData(0xec86, fontFamily: phosphorFont),
+  'trophy': IconData(0xe67e, fontFamily: phosphorFont),
+  'star': IconData(0xe46a, fontFamily: phosphorFont),
+  'lightning': IconData(0xe2de, fontFamily: phosphorFont),
+  'fire': IconData(0xe242, fontFamily: phosphorFont),
+  'snowflake': IconData(0xe5aa, fontFamily: phosphorFont),
+  'rocket': IconData(0xe3fc, fontFamily: phosphorFont),
+  'crown': IconData(0xe614, fontFamily: phosphorFont),
+  'ghost': IconData(0xe62a, fontFamily: phosphorFont),
+  'cat': IconData(0xe748, fontFamily: phosphorFont),
+  'dog': IconData(0xe74a, fontFamily: phosphorFont),
+  'bird': IconData(0xe72c, fontFamily: phosphorFont),
+  'smiley': IconData(0xe436, fontFamily: phosphorFont),
+  'popcorn': IconData(0xeb4e, fontFamily: phosphorFont),
+  'game-controller': IconData(0xe26e, fontFamily: phosphorFont),
+  'heart': IconData(0xe2a8, fontFamily: phosphorFont),
 };
 
 /// The account's avatar, as on the website (`UserAvatar`): the uploaded picture, a Phosphor icon or the

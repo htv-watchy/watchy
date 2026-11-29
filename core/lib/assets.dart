@@ -1,5 +1,7 @@
+import 'bundle.dart';
+
 const _teams = {'ANA','BOS','BUF','CAR','CBJ','CGY','CHI','COL','DAL','DET','EDM','FLA','LAK','MIN','MTL','NJD','NSH','NYI','NYR','OTT','PHI','PIT','SEA','SJS','STL','TBL','TOR','UTA','VAN','VGK','WPG','WSH'};
-const _root = 'assets/public';
+const _root = '${assetPrefix}assets/public';
 
 bool isTeam(String? c) => c != null && _teams.contains(c);
 String? teamLogo(String? c) => isTeam(c) ? '$_root/teams/$c.svg' : null;

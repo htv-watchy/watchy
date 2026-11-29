@@ -5,6 +5,7 @@ import 'models.dart';
 import 'stream_tags.dart';
 export 'stream_tags.dart';
 import 'account.dart' show clock24;
+import 'bundle.dart';
 
 /// Ice palette, Dark and Light (source: `watchy/tokens/watchy.tokens.json`, `color.dark` / `color.light`).
 /// Read it with `context.c.<role>`; the app theme picks Dark or Light (Settings → Appearance).
@@ -55,8 +56,8 @@ extension WatchyColorsContext on BuildContext {
 
 /// Barlow Condensed SemiBold: titles and game matchups. PT Sans: everything else (the theme default).
 /// Source: `watchy/docs/design/foundations/fonts-and-icons.md`.
-const titleFont = 'BarlowCondensed';
-const bodyFont = 'PTSans';
+const titleFont = '${assetPrefix}BarlowCondensed';
+const bodyFont = '${assetPrefix}PTSans';
 
 /// Type roles (fonts-and-icons.md §2). Desktop covers desktop and tablet; Phone is for widths under 600.
 /// Overline, Badge and Code are all caps: pass upper-case text, the style only sets the spacing.
@@ -146,7 +147,7 @@ class Wordmark extends StatelessWidget {
   final double size;
   const Wordmark({super.key, this.size = 30});
   @override
-  Widget build(BuildContext context) => Text('watchy', style: TextStyle(fontFamily: 'Anxler', fontSize: size, color: context.c.text, height: 1));
+  Widget build(BuildContext context) => Text('watchy', style: TextStyle(fontFamily: '${assetPrefix}Anxler', fontSize: size, color: context.c.text, height: 1));
 }
 
 class LiveBadge extends StatelessWidget {

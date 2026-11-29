@@ -1,4 +1,8 @@
 import 'package:flutter/widgets.dart';
+import 'bundle.dart';
+
+/// The Phosphor font family (prefixed in the phone app, see bundle.dart).
+const phosphorFont = '${assetPrefix}Phosphor';
 
 /// Phosphor Icons, Regular weight (MIT, phosphoricons.com), one icon per concept as listed in
 /// `watchy/docs/design/foundations/fonts-and-icons.md` §3. The font is `assets/fonts/Phosphor-Regular.ttf`
@@ -7,7 +11,7 @@ import 'package:flutter/widgets.dart';
 /// No Fill or Duotone: selected and focused states change colour only.
 @staticIconProvider
 abstract final class Ph {
-  static const _f = 'Phosphor';
+  static const _f = phosphorFont;
   static const home = IconData(0xe2c2, fontFamily: _f); // house
   static const guide = IconData(0xe476, fontFamily: _f); // table
   static const settings = IconData(0xe272, fontFamily: _f); // gear-six
