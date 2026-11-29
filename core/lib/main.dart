@@ -9,7 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'api.dart';
 import 'desktop_window.dart';
 import 'approve.dart';
-import 'desktop.dart';
+import 'desktop_home.dart';
 import 'desktop_menu.dart';
 import 'auth.dart' show isLinkUrl, linkCode;
 import 'guide.dart';
@@ -161,6 +161,8 @@ class _ShellState extends State<Shell> {
   Timer? _refresh, _tick, _updates;
   Update? _update;
   bool _prompted = false, _resumeInstall = false, _tvChipHidden = false;
+  /// Desktop Home scrolled past the top: the header turns solid.
+  bool _scrolled = false;
   AppLifecycleListener? _life;
   RemoteControl? _remote;
 
@@ -280,56 +282,55 @@ class _ShellState extends State<Shell> {
       return updaterSupported() ? DesktopShortcuts(actions: _desktopActions.copyWith(settings: () => setState(() => _tab = 2)), child: shell) : shell;
     }
     final home = _tab != 1; // Settings (2) is a dialog on desktop: show Home
+    // Header (website `.topnav`): floats over the Home hero with a fade behind it, solid once the page
+    // scrolls and on Guide.
+    final solid = !home || _scrolled || live == null || live.isEmpty;
+    final header = DesktopHeader(
+      home: home,
+      solid: solid,
+      error: _error,
+      updateLabel: _update == null ? null : 'Update to ${_update!.version}',
+      onUpdate: () => _install(_update!),
+      onHome: () => setState(() { _tab = 0; _scrolled = false; }),
+      onGuide: () => setState(() => _tab = 1),
+      onRefresh: _load,
+      username: widget.api.username,
+      onSettings: _settings,
+      onSignOut: () => widget.onSignOut(null),
+    );
+    final Widget body = live == null
+        ? Center(child: CircularProgressIndicator(color: c.accent))
+        : _tab == 1
+            ? GuideView(channels: _channels!, programmes: _guide, onPlay: _play)
+            : NotificationListener<ScrollNotification>(
+                onNotification: (n) {
+                  if (n.metrics.axis == Axis.vertical && n.depth == 0) {
+                    final s = n.metrics.pixels > 8;
+                    if (s != _scrolled) setState(() => _scrolled = s);
+                  }
+                  return false;
+                },
+                child: HomeView(games: live, error: _error, onPlay: _play, prefs: widget.api.prefs),
+              );
     return DesktopShortcuts(
       actions: _desktopActions,
       child: Scaffold(
-        body: Column(children: [
-          // Header / Desktop (Figma 12:14): wordmark, Home/Guide tabs, update button, clock, refresh, settings, sign out.
-          Padding(
-            padding: const EdgeInsets.fromLTRB(36, 18, 36, 10),
-            child: Row(children: [
-              const Wordmark(size: 30),
-              const SizedBox(width: 32),
-              DesktopTab(label: 'Home', selected: home, onTap: () => setState(() => _tab = 0)),
-              const SizedBox(width: 6),
-              DesktopTab(label: 'Guide', selected: !home, onTap: () => setState(() => _tab = 1)),
-              const SizedBox(width: 16),
-              Expanded(
-                child: _error == null
-                    ? const SizedBox.shrink()
-                    : Text(_error!, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.right, style: context.type.bodyS.copyWith(color: c.error)),
-              ),
-              const SizedBox(width: 8),
-              if (_update != null) ...[
-                DesktopButton(label: 'Update to ${_update!.version}', icon: Ph.update, onTap: () => _install(_update!)),
-                const SizedBox(width: 8),
-              ],
-              Text(fmtTime(DateTime.now()), style: context.type.body.copyWith(color: c.dim)),
-              const SizedBox(width: 8),
-              DesktopIconButton(icon: Ph.retry, tooltip: 'Refresh', onTap: _load),
-              const SizedBox(width: 8),
-              DesktopIconButton(icon: Ph.settings, tooltip: 'Settings', onTap: _settings),
-              const SizedBox(width: 8),
-              DesktopIconButton(icon: Ph.signOut, tooltip: 'Sign out', onTap: () => widget.onSignOut(null)),
-            ]),
-          ),
-          Expanded(
-            child: live == null
-                ? Center(child: CircularProgressIndicator(color: c.accent))
-                : _tab == 1
-                    ? GuideView(channels: _channels!, programmes: _guide, onPlay: _play)
-                    : HomeView(games: live, error: _error, onPlay: _play, prefs: widget.api.prefs),
-          ),
-        ]),
+        body: solid && !(home && live != null && live.isNotEmpty)
+            ? Column(children: [header, Expanded(child: body)])
+            // Home: the hero runs under the header (it leaves the header's height clear at the top).
+            : Stack(children: [Positioned.fill(child: body), Positioned(left: 0, right: 0, top: 0, child: header)]),
       ),
     );
   }
 
-  void _settings() => showSettings(context, widget.api.prefs, username: widget.api.username, onSignOut: () => widget.onSignOut(null));
+  // Home re-reads the favourite team when the dialog closes.
+  void _settings() => showSettings(context, widget.api.prefs, username: widget.api.username, onSignOut: () => widget.onSignOut(null)).then((_) {
+        if (mounted) setState(() {});
+      });
 
   /// The desktop commands: the macOS menu bar and the Cmd (Ctrl) shortcuts.
   DesktopActions get _desktopActions => DesktopActions(
-        home: () => setState(() => _tab = 0),
+        home: () => setState(() { _tab = 0; _scrolled = false; }),
         guide: () => setState(() => _tab = 1),
         refresh: _load,
         settings: _settings,

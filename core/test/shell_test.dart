@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:watchy_mac/auth.dart';
 import 'package:watchy_mac/desktop.dart';
+import 'package:watchy_mac/desktop_home.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:watchy_mac/api.dart';
 import 'package:watchy_mac/main.dart';
@@ -95,8 +96,13 @@ void main() {
   testWidgets('desktop keeps the header tabs and no bottom nav', (t) async {
     await pumpShell(t, const Size(1280, 800));
     expect(find.byType(BottomNav), findsNothing);
-    expect(find.byTooltip('Settings'), findsOneWidget);
-    expect(find.byTooltip('Sign out'), findsOneWidget);
+    expect(find.byTooltip('Refresh'), findsOneWidget);
+    // Website header: Settings and Sign out sit in the account menu.
+    expect(find.byType(AccountButton), findsOneWidget);
+    await t.tap(find.byType(AccountButton));
+    await t.pumpAndSettle();
+    expect(find.widgetWithText(MenuItemButton, 'Settings'), findsOneWidget);
+    expect(find.widgetWithText(MenuItemButton, 'Sign out'), findsOneWidget);
   });
 
   testWidgets('Settings segments save Appearance and Stream format', (t) async {
@@ -137,7 +143,7 @@ void main() {
 
   testWidgets('desktop: header tabs show the selected bar and Ctrl+1/2 switch pages', (t) async {
     await pumpShell(t, const Size(1280, 800));
-    DesktopTab tab(String l) => t.widget<DesktopTab>(find.widgetWithText(DesktopTab, l));
+    TopNavTab tab(String l) => t.widget<TopNavTab>(find.widgetWithText(TopNavTab, l));
     expect(tab('Home').selected, isTrue);
     await t.tap(find.text('Guide'));
     await t.pump();
@@ -153,7 +159,9 @@ void main() {
 
   testWidgets('desktop: Settings dialog saves the theme, shows the account and signs out', (t) async {
     final signOuts = await pumpShell(t, const Size(1280, 800));
-    await t.tap(find.byTooltip('Settings'));
+    await t.tap(find.byType(AccountButton));
+    await t.pumpAndSettle();
+    await t.tap(find.widgetWithText(MenuItemButton, 'Settings'));
     await t.pumpAndSettle();
     expect(find.text('APPEARANCE'), findsOneWidget);
     expect(find.text('marcus'), findsOneWidget);
@@ -161,7 +169,10 @@ void main() {
     await t.tap(find.bySemanticsLabel('Dark'));
     await t.pumpAndSettle();
     expect(AppearanceSetting.read(prefs), Appearance.dark);
-    await t.tap(find.descendant(of: find.byType(Dialog), matching: find.text('Sign out')));
+    final signOut = find.descendant(of: find.byType(Dialog), matching: find.text('Sign out'));
+    await t.ensureVisible(signOut);
+    await t.pumpAndSettle();
+    await t.tap(signOut);
     await t.pumpAndSettle();
     expect(signOuts, [null]);
     expect(find.text('APPEARANCE'), findsNothing); // the dialog closed
@@ -174,6 +185,8 @@ void main() {
     await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await t.pumpAndSettle();
     expect(find.text('Settings'), findsOneWidget);
+    await t.ensureVisible(find.bySemanticsLabel('Done'));
+    await t.pumpAndSettle();
     await t.tap(find.bySemanticsLabel('Done'));
     await t.pumpAndSettle();
     expect(find.text('APPEARANCE'), findsNothing);

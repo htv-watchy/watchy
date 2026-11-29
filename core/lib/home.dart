@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'assets.dart';
-import 'desktop.dart';
+import 'desktop_home.dart';
 import 'game_sheet.dart';
 import 'models.dart';
 import 'icons.dart';
@@ -32,17 +32,8 @@ class HomeView extends StatelessWidget {
         ]),
       );
     }
-    // Desktop list: the favourite team's games first (Settings → Home), then the usual order.
-    final team = prefs == null ? null : FavouriteTeam.read(prefs!);
-    final list = [...teamGames(games, team), for (final g in games) if (!isTeamGame(g, team)) g];
-    return FocusTraversalGroup(
-      child: ListView.separated(
-        padding: const EdgeInsets.fromLTRB(36, 14, 36, 40),
-        itemCount: list.length,
-        separatorBuilder: (_, __) => const SizedBox(height: 28),
-        itemBuilder: (_, i) => _GameRow(list[i], onPlay, autofocus: i == 0),
-      ),
-    );
+    // Desktop: the website's Home (hero, then rows of game cards; the favourite team's row first).
+    return DesktopHome(games: games, onPlay: onPlay, team: prefs == null ? null : FavouriteTeam.read(prefs!));
   }
 }
 
@@ -59,56 +50,6 @@ List<Game> featuredGames(List<Game> games, String? team) {
   final mine = teamGames(games, team);
   final lead = mine.isEmpty ? null : mine.first;
   return [if (lead != null) lead, for (final g in usual) if (g != lead) g].take(4).toList();
-}
-
-class _GameRow extends StatelessWidget {
-  final Game g;
-  final ValueChanged<Channel> onPlay;
-  final bool autofocus;
-  const _GameRow(this.g, this.onPlay, {this.autofocus = false});
-
-  @override
-  Widget build(BuildContext context) {
-    var sub = '';
-    if (g.start != null && g.end != null) sub = '${fmtTime(g.start!)} – ${fmtTime(g.end!)}';
-    if (g.desc?.isNotEmpty ?? false) sub += '${sub.isEmpty ? '' : '  ·  '}${g.desc}';
-    if (sub.isEmpty) sub = g.live ? 'Live now' : 'Starting soon';
-
-    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      SizedBox(
-        width: 320,
-        height: 180,
-        child: Pressable(
-          autofocus: autofocus,
-          ringOnHover: true,
-          onTap: () => onPlay(g.feeds.first),
-          // Artwork tile: Dark in both themes.
-          child: AlwaysDark(
-            child: Stack(fit: StackFit.expand, children: [
-              MatchupArt(g),
-              // gray/950 from 45% down to 90% at the bottom (Figma "scrim gradient").
-              const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: [.45, 1], colors: [Color(0x000A0F16), Color(0xE60A0F16)]))),
-              Positioned(left: 12, top: 12, child: LiveBadge(g.live)),
-              Positioned(left: 14, bottom: 12, child: Row(children: [const Icon(Ph.play, size: 20), const SizedBox(width: 4), Text('Watch', style: context.type.labelS)])),
-            ]),
-          ),
-        ),
-      ),
-      const SizedBox(width: 28),
-      Expanded(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const SizedBox(height: 4),
-          Text(g.title, style: context.type.title2),
-          const SizedBox(height: 6),
-          Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.type.body.copyWith(color: context.c.dim)),
-          const SizedBox(height: 18),
-          Text('${g.feeds.length} ${g.feeds.length == 1 ? 'STREAM' : 'STREAMS'}', style: context.type.overline.copyWith(color: context.c.faint)),
-          const SizedBox(height: 10),
-          Wrap(spacing: 10, runSpacing: 10, children: [for (final c in g.feeds) FeedChip(c, onTap: () => onPlay(c))]),
-        ]),
-      ),
-    ]);
-  }
 }
 
 /// Phone and tablet Home (Figma `29:1290` phone, `33:1635` tablet): hero carousel of featured games,

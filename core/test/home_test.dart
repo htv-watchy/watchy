@@ -1,8 +1,10 @@
 import 'dart:io';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:watchy_mac/api.dart';
+import 'package:watchy_mac/desktop_home.dart';
 import 'package:watchy_mac/game_sheet.dart';
 import 'package:watchy_mac/home.dart';
 import 'package:watchy_mac/models.dart';
@@ -186,9 +188,107 @@ void main() {
       expect(find.byType(TouchHome), findsNothing);
     });
 
-    testWidgets('desktop list: the favourite team\'s games come first', (t) async {
-      await pump(t, team: 'BOS', size: const Size(1440, 900));
-      expect(t.getRect(find.text('NYR @ BOS')).top, lessThan(t.getRect(find.text('EDM @ VAN')).top));
+    testWidgets('desktop: web-style hero and rows, no touch Home', (t) async {
+      await pump(t, size: const Size(1440, 900));
+      expect(find.byType(DesktopHome), findsOneWidget);
+      expect(find.byType(DesktopHero), findsOneWidget);
+      // The live game leads the hero; Live now, then Starting soon.
+      expect(find.descendant(of: find.byType(DesktopHero), matching: find.text('Oilers at Canucks')), findsOneWidget);
+      expect(find.text('Live now'), findsOneWidget);
+      expect(find.text('Starting soon'), findsOneWidget);
+      expect(t.getRect(find.text('Live now')).top, lessThan(t.getRect(find.text('Starting soon')).top));
+      expect(find.byType(GameCard), findsNWidgets(2));
+      expect(t.takeException(), isNull);
+    });
+  });
+
+  group('desktop Home', () {
+    final start = DateTime.now().subtract(const Duration(minutes: 30));
+    final games = [
+      game('SJS @ COL', [ch('1', 'SJS @ COL', 'Altitude'), ch('2', 'SJS @ COL', 'ESPN+')], start: start, end: start.add(const Duration(hours: 3))),
+      game('ANA @ LAK', [ch('3', 'ANA @ LAK', 'KCOP-13 (away feed)')], start: start, end: start.add(const Duration(hours: 3))),
+      game('EDM @ SEA', [ch('4', 'EDM @ SEA', 'SN West (away feed)'), ch('5', 'EDM @ SEA', 'KONG')], start: start, end: start.add(const Duration(hours: 3))),
+      game('NYR @ BOS', [ch('6', 'NYR @ BOS', 'ESPN+')], live: false, start: DateTime.now().add(const Duration(hours: 1)), end: DateTime.now().add(const Duration(hours: 4))),
+    ];
+
+    Future<List<Channel>> pump(WidgetTester t, {String? team}) async {
+      SharedPreferences.setMockInitialValues({if (team != null) FavouriteTeam.key: team});
+      final prefs = await SharedPreferences.getInstance();
+      t.view.physicalSize = const Size(1440, 900);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final played = <Channel>[];
+      await t.pumpWidget(MaterialApp(
+        theme: watchyTheme(Brightness.dark),
+        home: Scaffold(body: HomeView(games: games, onPlay: played.add, prefs: prefs)),
+      ));
+      await t.pump();
+      return played;
+    }
+
+    Finder inHero(String s) => find.descendant(of: find.byType(DesktopHero), matching: find.text(s));
+
+    testWidgets('favourite team: its row comes first and its game leads the hero', (t) async {
+      await pump(t, team: 'EDM');
+      expect(inHero('Oilers at Kraken'), findsOneWidget);
+      final team = t.getRect(find.text('Oilers')).top;
+      expect(team, lessThan(t.getRect(find.text('Live now')).top));
+    });
+
+    testWidgets('no favourite: no team row, the first live game leads', (t) async {
+      await pump(t);
+      expect(find.text('Oilers'), findsNothing);
+      expect(inHero('Sharks at Avalanche'), findsOneWidget);
+    });
+
+    testWidgets('hero: badge and matchup, times and streams, Watch live and a chip per stream', (t) async {
+      final played = await pump(t);
+      expect(find.descendant(of: find.byType(DesktopHero), matching: find.text('LIVE')), findsOneWidget);
+      expect(inHero('SJS @ COL'), findsOneWidget);
+      expect(find.descendant(of: find.byType(DesktopHero), matching: find.textContaining('2 streams')), findsOneWidget);
+      expect(find.descendant(of: find.byType(DesktopHero), matching: find.byType(StreamPill)), findsNWidgets(2));
+      // The badge sits clear of the header's 130 px fade.
+      expect(t.getRect(find.descendant(of: find.byType(DesktopHero), matching: find.byType(HeroTag))).top, greaterThanOrEqualTo(130));
+      await t.tap(find.text('Watch live'));
+      expect(played.single.id, '1');
+      await t.tap(find.descendant(of: find.byType(DesktopHero), matching: find.text('ESPN+')));
+      expect(played.last.id, '2');
+    });
+
+    testWidgets('hovering a card previews it in the hero; leaving puts the featured game back', (t) async {
+      await pump(t);
+      final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: Offset.zero);
+      final card = find.ancestor(of: find.text('ANA @ LAK'), matching: find.byType(GameCard));
+      await t.ensureVisible(card);
+      await t.pumpAndSettle();
+      await mouse.moveTo(t.getCenter(card));
+      await t.pumpAndSettle();
+      expect(inHero('Ducks at Kings'), findsOneWidget);
+      await mouse.moveTo(const Offset(1430, 890));
+      await t.pump(const Duration(milliseconds: 200));
+      expect(inHero('Ducks at Kings'), findsOneWidget); // waits before resetting, so moving between cards doesn't flicker
+      await t.pump(const Duration(milliseconds: 400));
+      await t.pumpAndSettle();
+      expect(inHero('Sharks at Avalanche'), findsOneWidget);
+    });
+
+    testWidgets('clicking a card features it', (t) async {
+      await pump(t);
+      final card = find.ancestor(of: find.text('NYR @ BOS'), matching: find.byType(GameCard));
+      await t.ensureVisible(card);
+      await t.pumpAndSettle();
+      await t.tap(card);
+      await t.pumpAndSettle();
+      expect(inHero('Rangers at Bruins'), findsOneWidget);
+      expect(find.text('Watch'), findsOneWidget); // not live yet
+    });
+
+    test('short durations read like the website', () {
+      expect(shortDuration(const Duration(seconds: 20)), '<1m');
+      expect(shortDuration(const Duration(minutes: 42)), '42m');
+      expect(shortDuration(const Duration(hours: 1, minutes: 5)), '1h 05m');
     });
   });
 

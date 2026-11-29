@@ -155,10 +155,10 @@ class LiveBadge extends StatelessWidget {
       );
 }
 
-Widget assetImage(String path, {BoxFit fit = BoxFit.cover, Widget Function()? fallback}) {
+Widget assetImage(String path, {BoxFit fit = BoxFit.cover, Alignment alignment = Alignment.center, Widget Function()? fallback}) {
   final fb = fallback ?? () => const SizedBox.shrink();
-  if (path.endsWith('.svg')) return SvgPicture.asset(path, fit: fit, placeholderBuilder: (_) => const SizedBox.shrink());
-  return Image.asset(path, fit: fit, errorBuilder: (_, __, ___) => fb(), filterQuality: FilterQuality.medium);
+  if (path.endsWith('.svg')) return SvgPicture.asset(path, fit: fit, alignment: alignment, placeholderBuilder: (_) => const SizedBox.shrink());
+  return Image.asset(path, fit: fit, alignment: alignment, errorBuilder: (_, __, ___) => fb(), filterQuality: FilterQuality.medium);
 }
 
 class ProviderAvatar extends StatelessWidget {
@@ -189,7 +189,9 @@ class ProviderAvatar extends StatelessWidget {
 /// Matchup art, or both team logos when there is no picture for the pairing.
 class MatchupArt extends StatelessWidget {
   final Game game;
-  const MatchupArt(this.game, {super.key});
+  /// Where the art sits when it is cropped (the desktop hero keeps the right edge, like the website).
+  final Alignment alignment;
+  const MatchupArt(this.game, {super.key, this.alignment = Alignment.center});
   @override
   Widget build(BuildContext context) {
     Widget pair(BuildContext context) => Container(
@@ -204,7 +206,7 @@ class MatchupArt extends StatelessWidget {
               : const Wordmark(size: 34),
         );
     final img = matchupImage(game.away, game.home);
-    return AlwaysDark(child: Builder(builder: (context) => img == null ? pair(context) : assetImage(img, fallback: () => pair(context))));
+    return AlwaysDark(child: Builder(builder: (context) => img == null ? pair(context) : assetImage(img, alignment: alignment, fallback: () => pair(context))));
   }
 }
 

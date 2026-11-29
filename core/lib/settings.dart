@@ -63,7 +63,7 @@ class FavouriteTeam {
 /// The current Appearance; `WatchyApp` rebuilds its theme when it changes.
 final appearance = ValueNotifier<Appearance>(Appearance.system);
 
-/// Desktop Settings dialog (Figma "Settings dialog" 14:418): Appearance → Theme, Playback → Stream format,
+/// Desktop Settings dialog (Figma "Settings dialog" 14:418): Appearance → Theme, Playback → Stream format, Home → Favourite team,
 /// Account (who is signed in, Manage account, Sign out), Done. Same saved settings as the phone Settings tab.
 Future<void> showSettings(BuildContext context, SharedPreferences prefs, {String username = '', VoidCallback? onSignOut}) => showDialog(
       context: context,
@@ -113,6 +113,17 @@ Future<void> showSettings(BuildContext context, SharedPreferences prefs, {String
                   },
                 ),
                 hint(format.hint),
+                const SizedBox(height: 26),
+                overline('HOME'),
+                label('Favourite team'),
+                _TeamPicker(
+                  team: FavouriteTeam.read(prefs),
+                  onSelect: (team) async {
+                    await FavouriteTeam.write(prefs, team);
+                    setState(() {});
+                  },
+                ),
+                hint('Puts this team\u2019s games first on Home, in a row of their own.'),
                 const SizedBox(height: 24),
                 overline('ACCOUNT'),
                 Row(children: [
