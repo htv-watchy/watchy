@@ -3,6 +3,7 @@
 // Opening /link in the mobile app, UI requirements.
 
 import type { Hono } from "hono";
+import { profileJson } from "./profile.ts";
 import { readFileSync } from "node:fs";
 import { normalizeUserCode } from "../crypto.ts";
 import { browserName } from "../devices.ts";
@@ -225,7 +226,7 @@ export function registerPages(app: Hono<Env>, ctx: Ctx) {
     const u = auth.user;
     return c.json({
       username: u.username, email: u.email, has_password: !!u.password_hash, is_admin: !!u.is_admin,
-      passkey_upgrade: needsPasskeyUpgrade(ctx, u.id),
+      passkey_upgrade: needsPasskeyUpgrade(ctx, u.id), ...profileJson(ctx.store, u),
     });
   });
 

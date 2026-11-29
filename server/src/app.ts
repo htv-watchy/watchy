@@ -17,6 +17,8 @@ import { isMovedPage, onLegacyHost } from "./sites.ts";
 import type { Store } from "./store.ts";
 import { createResendMailer, type Mailer } from "./mail.ts";
 import { registerEmail } from "./routes/email.ts";
+import { registerProfile } from "./routes/profile.ts";
+import { AVATAR_MAX_BYTES } from "./profile.ts";
 
 export type AppOptions = {
   config: Config;
@@ -96,7 +98,10 @@ export function createApp(opts: AppOptions) {
     await next();
   });
 
-  app.use("*", bodyLimit({ maxSize: 64 * 1024, onError: (c) => err(c, 413, "That request is too large.") }));
+  // Avatar uploads have their own, larger limit (checked again in the route with a clearer message).
+  const small = bodyLimit({ maxSize: 64 * 1024, onError: (c) => err(c, 413, "That request is too large.") });
+  const avatar = bodyLimit({ maxSize: AVATAR_MAX_BYTES, onError: (c) => err(c, 413, "That image is too large.") });
+  app.use("*", (c, next) => (c.req.path === "/api/me/avatar" ? avatar(c, next) : small(c, next)));
 
   const open = cors({ origin: "*", allowMethods: ["GET", "POST", "OPTIONS"], allowHeaders: ["Authorization", "Content-Type"], maxAge: 600 });
   for (const path of OPEN_CORS_PATHS) app.use(path, open);
@@ -105,6 +110,7 @@ export function createApp(opts: AppOptions) {
   registerPasskeys(app, ctx);
   registerNative(app, ctx);
   registerEmail(app, ctx);
+  registerProfile(app, ctx);
   registerPages(app, ctx);
   registerRemote(app, ctx);
 

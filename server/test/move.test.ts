@@ -234,7 +234,7 @@ test("the website's pages: /api/me, /api/authorize and /api/setup", async () => 
   assert.equal((await b.send("POST", "/api/authorize", { ...Object.fromEntries(q), action: "continue" })).status, 401);
   await signIn(b);
   const me = await (await b.send("GET", "/api/me")).json();
-  assert.deepEqual(me, { username: "marcus", email: null, has_password: true, is_admin: false, passkey_upgrade: false });
+  assert.deepEqual(me, { username: "marcus", email: null, has_password: true, is_admin: false, passkey_upgrade: false, display_name: null, avatar: { kind: "letter" } });
 
   const cancel = await (await b.send("POST", "/api/authorize", { ...Object.fromEntries(q), action: "cancel" })).json();
   assert.equal(cancel.redirect, "watchy://auth/callback?error=access_denied&state=st");
