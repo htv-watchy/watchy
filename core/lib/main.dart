@@ -153,7 +153,8 @@ class Shell extends StatefulWidget {
 }
 
 class _ShellState extends State<Shell> {
-  int _tab = 0;
+  // The account's start view: Guide opens on Guide; Home and Schedule (the app has none) open Home.
+  late int _tab = widget.api.account.startView == 'guide' ? 1 : 0;
   List<Channel>? _channels;
   List<Programme> _guide = const [];
   List<Preview> _previews = const [];
@@ -173,6 +174,9 @@ class _ShellState extends State<Shell> {
     // Re-check the saved login on every launch: removed accounts are signed out,
     // a rotated key is picked up. Offline is fine: keep the key we have.
     widget.api.refresh().catchError((Object e) { if (e is AuthException && mounted) widget.onSignOut(e.message); });
+    // The account's profile and preferences (name, avatar, favourite team, time format) from the server.
+    widget.api.account.addListener(_accountChanged);
+    _syncAccount();
     _checkUpdate();
     _updates = Timer.periodic(const Duration(hours: 6), (_) => _checkUpdate());
     _refresh = Timer.periodic(const Duration(minutes: 2), (_) => _load());
@@ -185,6 +189,8 @@ class _ShellState extends State<Shell> {
             : null);
     _remote?.start().catchError((Object _) {});
     _life = AppLifecycleListener(onResume: () {
+      // Settings may have changed in another app while this one was away.
+      _syncAccount();
       // The network may have changed while the app was away.
       _remote?.networkChanged();
       // Phones: back from "Install unknown apps" (Android) picks the install up again.
@@ -192,8 +198,13 @@ class _ShellState extends State<Shell> {
     });
   }
 
+  void _accountChanged() { if (mounted) setState(() {}); }
+
+  void _syncAccount() => widget.api.account.sync().catchError((Object e) { if (e is AuthException && mounted) widget.onSignOut(e.message); });
+
   @override
   void dispose() {
+    widget.api.account.removeListener(_accountChanged);
     _refresh?.cancel();
     _tick?.cancel();
     _updates?.cancel();
@@ -295,6 +306,7 @@ class _ShellState extends State<Shell> {
       onGuide: () => setState(() => _tab = 1),
       onRefresh: _load,
       username: widget.api.username,
+      account: widget.api.account,
       onSettings: _settings,
       onSignOut: () => widget.onSignOut(null),
     );
@@ -324,7 +336,7 @@ class _ShellState extends State<Shell> {
   }
 
   // Home re-reads the favourite team when the dialog closes.
-  void _settings() => showSettings(context, widget.api.prefs, username: widget.api.username, onSignOut: () => widget.onSignOut(null)).then((_) {
+  void _settings() => showSettings(context, widget.api.prefs, username: widget.api.username, account: widget.api.account, onSignOut: () => widget.onSignOut(null)).then((_) {
         if (mounted) setState(() {});
       });
 
@@ -344,7 +356,7 @@ class _ShellState extends State<Shell> {
     final c = context.c;
     final settings = _tab == 2;
     final body = settings
-        ? SettingsView(prefs: widget.api.prefs, username: widget.api.username, onSignOut: () => widget.onSignOut(null))
+        ? SettingsView(prefs: widget.api.prefs, username: widget.api.username, account: widget.api.account, onSignOut: () => widget.onSignOut(null))
         : live == null
             ? Center(child: CircularProgressIndicator(color: c.accent))
             : RefreshIndicator(

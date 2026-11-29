@@ -194,6 +194,9 @@ class AuthClient {
   final http.Client _http;
   AuthClient([http.Client? client]) : _http = client ?? http.Client();
 
+  /// The HTTP client, shared with the account sync.
+  http.Client get client => _http;
+
   Future<Map<String, dynamic>> _post(String path, Map<String, Object?> body, {String? token, bool v2 = true}) async {
     http.Response r;
     try {

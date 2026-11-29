@@ -4,6 +4,7 @@ import 'assets.dart';
 import 'models.dart';
 import 'stream_tags.dart';
 export 'stream_tags.dart';
+import 'account.dart' show clock24;
 
 /// Ice palette, Dark and Light (source: `watchy/tokens/watchy.tokens.json`, `color.dark` / `color.light`).
 /// Read it with `context.c.<role>`; the app theme picks Dark or Light (Settings → Appearance).
@@ -134,7 +135,9 @@ class AlwaysDark extends StatelessWidget {
       );
 }
 
+/// A clock time in the account's time format (`clock24`): "7:05 PM" or "19:05".
 String fmtTime(DateTime t) {
+  if (clock24) return '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
   final h = t.hour % 12 == 0 ? 12 : t.hour % 12;
   return '$h:${t.minute.toString().padLeft(2, '0')} ${t.hour < 12 ? 'AM' : 'PM'}';
 }

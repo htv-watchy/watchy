@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'account.dart';
 import 'assets.dart';
 import 'auth.dart' show authOrigin;
 import 'desktop.dart';
 import 'icons.dart';
 import 'nav.dart';
+import 'profile_ui.dart';
 import 'streams.dart';
 import 'ui.dart';
 
@@ -50,6 +52,7 @@ class AppearanceSetting {
 }
 
 /// Settings → Home → Favourite team (pref `favouriteTeam`, an NHL code; unset hides the Home team rail).
+/// The account's first `favourite_teams` entry: [AccountSync] keeps this copy and saves changes to the account.
 class FavouriteTeam {
   static const key = 'favouriteTeam';
   static String? read(SharedPreferences prefs) {
@@ -64,8 +67,9 @@ class FavouriteTeam {
 final appearance = ValueNotifier<Appearance>(Appearance.system);
 
 /// Desktop Settings dialog (Figma "Settings dialog" 14:418): Appearance → Theme, Playback → Stream format, Home → Favourite team,
-/// Account (who is signed in, Manage account, Sign out), Done. Same saved settings as the phone Settings tab.
-Future<void> showSettings(BuildContext context, SharedPreferences prefs, {String username = '', VoidCallback? onSignOut}) => showDialog(
+/// Account (avatar and name, Edit profile, Manage account, Sign out), Done. Same saved settings as the phone Settings tab.
+/// With [account], the favourite team and time format are the account's (synced to every app).
+Future<void> showSettings(BuildContext context, SharedPreferences prefs, {String username = '', AccountSync? account, VoidCallback? onSignOut}) => showDialog(
       context: context,
       barrierColor: context.c.scrim,
       builder: (_) => StatefulBuilder(builder: (context, setState) {
@@ -119,22 +123,31 @@ Future<void> showSettings(BuildContext context, SharedPreferences prefs, {String
                 _TeamPicker(
                   team: FavouriteTeam.read(prefs),
                   onSelect: (team) async {
-                    await FavouriteTeam.write(prefs, team);
+                    await _saveTeam(prefs, account, team);
                     setState(() {});
                   },
                 ),
                 hint('Puts this team\u2019s games first on Home, in a row of their own.'),
+                if (account != null) ...[
+                  const SizedBox(height: 20),
+                  label('Time format'),
+                  _TimeFormat(account: account, expand: false, onChanged: () => setState(() {})),
+                ],
                 const SizedBox(height: 24),
                 overline('ACCOUNT'),
-                Row(children: [
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      if (username.isNotEmpty) Text(username, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.labelL.copyWith(color: c.text)),
-                      Padding(padding: const EdgeInsets.only(top: 2), child: Text('Signed in to your Watchy account', style: t.bodyS.copyWith(color: c.dim))),
-                    ]),
-                  ),
+                if (account != null) ...[
+                  AccountSummary(account: account, username: username),
                   const ManageAccountLink(),
-                ]),
+                ] else
+                  Row(children: [
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        if (username.isNotEmpty) Text(username, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.labelL.copyWith(color: c.text)),
+                        Padding(padding: const EdgeInsets.only(top: 2), child: Text('Signed in to your Watchy account', style: t.bodyS.copyWith(color: c.dim))),
+                      ]),
+                    ),
+                    const ManageAccountLink(),
+                  ]),
                 if (onSignOut != null) ...[
                   const SizedBox(height: 16),
                   DesktopButton(
@@ -162,7 +175,9 @@ class SettingsView extends StatefulWidget {
   final SharedPreferences prefs;
   final String username;
   final VoidCallback onSignOut;
-  const SettingsView({super.key, required this.prefs, required this.username, required this.onSignOut});
+  /// The account's synced profile and preferences; null keeps the favourite team on this device only.
+  final AccountSync? account;
+  const SettingsView({super.key, required this.prefs, required this.username, required this.onSignOut, this.account});
   @override
   State<SettingsView> createState() => _SettingsViewState();
 }
@@ -216,15 +231,24 @@ class _SettingsViewState extends State<SettingsView> {
             _TeamPicker(
               team: FavouriteTeam.read(prefs),
               onSelect: (team) async {
-                await FavouriteTeam.write(prefs, team);
+                await _saveTeam(prefs, widget.account, team);
                 if (mounted) setState(() {});
               },
             ),
             hint('Adds a row of this team\u2019s games to Home.'),
+            if (widget.account != null) ...[
+              const SizedBox(height: 20),
+              label('Time format'),
+              _TimeFormat(account: widget.account!, onChanged: () { if (mounted) setState(() {}); }),
+            ],
             const SizedBox(height: 28),
             overline('ACCOUNT'),
-            if (widget.username.isNotEmpty) Text(widget.username, style: t.labelL.copyWith(color: c.text)),
-            Padding(padding: const EdgeInsets.only(top: 2), child: Text('Signed in to your Watchy account', style: t.bodyS.copyWith(color: c.dim))),
+            if (widget.account != null)
+              AccountSummary(account: widget.account!, username: widget.username)
+            else ...[
+              if (widget.username.isNotEmpty) Text(widget.username, style: t.labelL.copyWith(color: c.text)),
+              Padding(padding: const EdgeInsets.only(top: 2), child: Text('Signed in to your Watchy account', style: t.bodyS.copyWith(color: c.dim))),
+            ],
             const Align(alignment: Alignment.centerLeft, child: ManageAccountLink()),
             const SizedBox(height: 8),
             SizedBox(
@@ -303,6 +327,31 @@ class Segmented<T> extends StatelessWidget {
   }
 
   static Widget _flex(bool expand, Widget child) => expand ? Expanded(child: child) : child;
+}
+
+/// Saves the favourite team to the account (and this device's copy), or only here without one.
+Future<void> _saveTeam(SharedPreferences prefs, AccountSync? account, String? team) async {
+  if (account == null) return FavouriteTeam.write(prefs, team);
+  await account.setFavouriteTeam(team);
+}
+
+/// Settings → Home → Time format (the account's `time_format`): 12-hour or 24-hour, every time in the app.
+class _TimeFormat extends StatelessWidget {
+  final AccountSync account;
+  final bool expand;
+  final VoidCallback onChanged;
+  const _TimeFormat({required this.account, required this.onChanged, this.expand = true});
+  @override
+  Widget build(BuildContext context) => Segmented<String>(
+        expand: expand,
+        values: const ['12h', '24h'],
+        selected: account.timeFormat,
+        label: (v) => v == '24h' ? '24-hour' : '12-hour',
+        onSelect: (v) async {
+          await account.setPrefs({'time_format': v});
+          onChanged();
+        },
+      );
 }
 
 /// Favourite team field: a bordered row with the team's logo and name; tapping opens the team list.

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'account.dart';
 import 'auth.dart';
 import 'models.dart';
 import 'remote_key.dart' show RemoteKeys;
@@ -18,6 +19,9 @@ class Api {
   final AuthClient auth;
   String? _tok, _pass;
   Api(this.prefs, {Secrets? secrets, AuthClient? auth}) : secrets = secrets ?? MemorySecrets(), auth = auth ?? AuthClient();
+
+  /// The account's synced profile and preferences (display name, avatar, favourite team, …).
+  late final AccountSync account = AccountSync(prefs: prefs, token: () => _tok, username: () => username, client: auth.client);
 
   /// Reads the secure store and moves a v1 plaintext password out of prefs.
   static Future<Api> load(SharedPreferences prefs, {Secrets? secrets, AuthClient? auth}) async {
@@ -40,6 +44,7 @@ class Api {
 
   /// Revokes this device on the server (best effort) and forgets everything but the username.
   Future<void> signOut() async {
+    await account.clear();
     final t = _tok;
     _tok = null;
     _pass = null;

@@ -1,3 +1,4 @@
+import 'account.dart';
 import 'dart:async';
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
@@ -8,6 +9,7 @@ import 'game_sheet.dart';
 import 'home.dart';
 import 'icons.dart';
 import 'models.dart';
+import 'profile_ui.dart';
 import 'ui.dart';
 
 /// Desktop Home, laid out like the website's Home (watchy-web `Home.tsx`, Ice 2:151): a full-width hero
@@ -589,16 +591,22 @@ class TopNavTab extends StatelessWidget {
   }
 }
 
-/// Website avatar button (`UserMenu`): the account's initial on an accent circle; opens a menu with the
-/// username, Settings and Sign out.
+/// Website avatar button (`UserMenu`): the account's avatar (or the username's initial without [account]);
+/// opens a menu with the display name, Settings and Sign out.
 class AccountButton extends StatelessWidget {
   final String username;
   final VoidCallback onSettings, onSignOut;
-  const AccountButton({super.key, required this.username, required this.onSettings, required this.onSignOut});
+  final AccountSync? account;
+  const AccountButton({super.key, required this.username, required this.onSettings, required this.onSignOut, this.account});
   @override
   Widget build(BuildContext context) {
+    final a = account;
+    return a == null ? _build(context, username) : ListenableBuilder(listenable: a, builder: (context, _) => _build(context, shownName(a.profile, username)));
+  }
+
+  Widget _build(BuildContext context, String name) {
     final c = context.c, t = context.type;
-    final initial = username.trim().isEmpty ? '?' : username.trim()[0].toUpperCase();
+    final initial = avatarLetter(name);
     Widget item(IconData icon, String label, VoidCallback onTap) => MenuItemButton(
           onPressed: onTap,
           leadingIcon: Icon(icon, size: 20, color: c.dim),
@@ -614,12 +622,12 @@ class AccountButton extends StatelessWidget {
         padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(vertical: 8)),
       ),
       menuChildren: [
-        if (username.isNotEmpty)
+        if (name.isNotEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(username, style: t.labelL.copyWith(color: c.text)),
-              Text('Signed in to your Watchy account', style: t.bodyS.copyWith(color: c.dim)),
+              Text(name, style: t.labelL.copyWith(color: c.text)),
+              Text(name != username && username.isNotEmpty ? 'Signed in as $username' : 'Signed in to your Watchy account', style: t.bodyS.copyWith(color: c.dim)),
             ]),
           ),
         item(Ph.settings, 'Settings', onSettings),
@@ -627,11 +635,11 @@ class AccountButton extends StatelessWidget {
       ],
       builder: (context, menu, _) => Semantics(
         button: true,
-        label: 'Account${username.isEmpty ? '' : ', $username'}',
+        label: 'Account${name.isEmpty ? '' : ', $name'}',
         excludeSemantics: true,
         child: Hoverable(
           onTap: () => menu.isOpen ? menu.close() : menu.open(),
-          tooltip: username.isEmpty ? 'Account' : username,
+          tooltip: name.isEmpty ? 'Account' : name,
           builder: (context, hover, focus) => FocusRing(
             show: focus,
             radius: const BorderRadius.all(Radius.circular(22)),
@@ -640,13 +648,15 @@ class AccountButton extends StatelessWidget {
               height: 44,
               alignment: Alignment.center,
               decoration: BoxDecoration(shape: BoxShape.circle, color: hover ? c.surfaceHi : Colors.transparent),
-              child: Container(
-                width: 32,
-                height: 32,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(shape: BoxShape.circle, color: c.accent),
-                child: Text(initial, style: t.labelXS.copyWith(color: c.onAccent, fontSize: 13)),
-              ),
+              child: account != null
+                  ? AccountAvatar(account: account!, username: username)
+                  : Container(
+                      width: 32,
+                      height: 32,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(shape: BoxShape.circle, color: c.accent),
+                      child: Text(initial, style: t.labelXS.copyWith(color: c.onAccent, fontSize: 13)),
+                    ),
             ),
           ),
         ),
@@ -662,6 +672,7 @@ class DesktopHeader extends StatelessWidget {
   final bool home, solid;
   final String? error, updateLabel, username;
   final VoidCallback onHome, onGuide, onRefresh, onSettings, onSignOut, onUpdate;
+  final AccountSync? account;
   const DesktopHeader({
     super.key,
     required this.home,
@@ -675,6 +686,7 @@ class DesktopHeader extends StatelessWidget {
     this.error,
     this.updateLabel,
     this.username,
+    this.account,
   });
 
   @override
@@ -723,7 +735,7 @@ class DesktopHeader extends StatelessWidget {
             if (updateLabel != null) ...[DesktopButton(label: updateLabel!, icon: Ph.update, onTap: onUpdate), const SizedBox(width: 16)],
             DesktopIconButton(icon: Ph.retry, tooltip: 'Refresh', onTap: onRefresh),
             const SizedBox(width: 12),
-            AccountButton(username: username ?? '', onSettings: onSettings, onSignOut: onSignOut),
+            AccountButton(username: username ?? '', account: account, onSettings: onSettings, onSignOut: onSignOut),
           ]),
         ),
       ]),
