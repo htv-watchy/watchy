@@ -115,7 +115,7 @@ must pass it through (Caddy does by default).
 - **Config after the move:** `PUBLIC_ORIGIN=https://watchy.zuxi.me`, `RP_ID=watchy.zuxi.me`,
   `LEGACY_ORIGIN=https://key.zuxi.me`. With `LEGACY_ORIGIN` empty, nothing below applies.
 - **Reverse proxy on watchy.zuxi.me** sends these to `http://key:8790`, and everything else to
-  the website: `/auth/key`, `/auth/health`, `/api/health`, `/api/me`, `/api/authorize`,
+  the website: `/auth/key`, `/auth/health`, `/api/health`, `/api/me`, `/api/me/*`, `/api/authorize`,
   `/api/setup`, `/api/password*`, `/api/passkey*`, `/api/token`, `/api/refresh`,
   `/api/signout`, `/api/device*`, `/api/email/*`, `/api/admin/*`, `/api/remote/*` (WebSocket
   upgrades on `/api/remote/ws`) and `/.well-known/{apple-app-site-association,assetlinks.json,webauthn}`.
@@ -148,7 +148,8 @@ must pass it through (Caddy does by default).
   store, so a device token works on both hosts.
 - **Cookie routes** accept only the `Origin` of the host serving the request.
 - **JSON for the website's pages** (same origin only, no CORS):
-  - `GET /api/me` (session cookie) → `{"username","email","has_password","is_admin","passkey_upgrade"}`, or 401.
+  - `GET /api/me` (session cookie) → `{"username","email","has_password","is_admin","passkey_upgrade","display_name","avatar"}`, or 401
+    (`display_name` and `avatar` as in [Profile, avatar and preferences](#profile-avatar-and-preferences)).
   - `GET /api/authorize?<the /authorize query>` → `{"device_name","client_label","platform","signed_in","username"}`,
     or 400 `{"error","redirect"?}` where `redirect` is the client's `error=invalid_request` URL.
   - `POST /api/authorize` (cookie, same `Origin`) with the query fields and `"action"`
@@ -160,6 +161,45 @@ must pass it through (Caddy does by default).
   proxy sends page paths to the website.
 - **Retiring key.zuxi.me** (POO-72, after Marcus confirms the passkey move): unset
   `LEGACY_ORIGIN`, drop key.zuxi.me from the apps, then remove the proxy entry and DNS.
+
+## Profile, avatar and preferences
+
+Every route here takes a device token (`Authorization: Bearer`) or the `key_session` cookie;
+with the cookie, a change must come from the serving host's `Origin` (403 otherwise). 401 when
+signed out. All of it is optional for clients: an app that ignores it keeps working.
+
+- **Display name:** optional, never required at sign-up. Whitespace is folded and trimmed,
+  control characters dropped, at most 40 characters; empty or `null` clears it. Clients show it
+  in place of the username when it is set, and the username otherwise.
+- **Avatar** (`avatar` in the bodies below) is one of:
+  - `{"kind":"letter"}` (the default): the first letter of the display name, or of the username
+    when there is none, upper-cased, on a tone the client picks from the username;
+  - `{"kind":"icon","icon":"<name>"}`: a Phosphor icon (Regular weight; Bold on TV) from this
+    list: `hockey`, `trophy`, `star`, `lightning`, `fire`, `snowflake`, `rocket`, `crown`,
+    `ghost`, `cat`, `dog`, `bird`, `smiley`, `popcorn`, `game-controller`, `heart`;
+  - `{"kind":"image","url":"/api/me/avatar?v=<16 hex>"}`: an uploaded image. The URL is a path
+    on the backend's host and changes whenever the image does.
+- `GET /api/me/profile` → `{"display_name","avatar"}`.
+- `PATCH /api/me/profile` with `{"display_name"?: string|null, "avatar"?: {"kind":"letter"}|{"kind":"icon","icon"}}`
+  → `{"display_name","avatar"}`. Choosing a letter or an icon deletes any uploaded image.
+  400 for a name over 40 characters or an icon not on the list.
+- `PUT /api/me/avatar` with the image bytes as the body → `{"display_name","avatar"}`. PNG, JPEG
+  or WebP, read from the file's own header (the `Content-Type` sent is ignored), at most
+  **512×512 pixels** and **512 KB**. Clients resize and re-encode larger pictures before
+  uploading (the website draws them to a 512 px canvas, which also drops EXIF data).
+  413 over 512 KB, 415 when it isn't one of the three types, 400 when it is over 512 px.
+- `DELETE /api/me/avatar` → `{"display_name","avatar"}` with the letter avatar.
+- `GET /api/me/avatar` → the image (`Content-Type` of the stored file; `Cache-Control: private,
+  max-age=31536000, immutable` when `v` matches), 404 when there is none.
+- `GET /api/me/prefs` → every preference, defaults filled in:
+  `{"autoplay":true,"start_muted":false,"auto_switch":true,"preferred_feed":"any","time_format":"12h","start_view":"home","favourite_teams":[]}`.
+  `preferred_feed` is `any`, `home` or `away`; `time_format` `12h` or `24h`; `start_view`
+  `home`, `schedule` or `guide`; `favourite_teams` up to 12 team codes such as `"TOR"`.
+- `PATCH /api/me/prefs` with any of those keys → all preferences. `null` resets a key to its
+  default. An unknown key or a bad value is a 400 naming it. Only values that differ from the
+  defaults are stored, so a changed default reaches everyone who never set it.
+- `POST /api/devices/revoke-others` → `{"revoked": n}`: signs out every other device and browser
+  of the account; the caller stays signed in.
 
 ## Account store and admin CLI
 

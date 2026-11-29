@@ -41,6 +41,12 @@ export type User = {
   email_verified_at: number | null;
   /** 1 for the admin account: it manages the sign-up allowlist on /admin. */
   is_admin: number;
+  /** Optional name shown instead of the username; null when not set. */
+  display_name: string | null;
+  /** Avatar: null (first letter), "icon:<phosphor name>" or "image" (row in avatars). */
+  avatar: string | null;
+  /** Viewing preferences that differ from the defaults, as JSON (src/profile.ts). */
+  prefs: string | null;
 };
 
 export type AllowedEmail = { email: string; added_at: number; added_by: string; user_id: string | null; username: string | null };
@@ -119,6 +125,13 @@ CREATE TABLE IF NOT EXISTS users (
   webauthn_handle TEXT NOT NULL UNIQUE,
   created_at INTEGER NOT NULL,
   disabled_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS avatars (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  type TEXT NOT NULL,
+  data BLOB NOT NULL,
+  hash TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS passkeys (
   credential_id TEXT PRIMARY KEY,
@@ -216,6 +229,9 @@ export function openStore(path: string, now: () => number = Date.now) {
   if (!userCols.has("email")) db.exec("ALTER TABLE users ADD COLUMN email TEXT");
   if (!userCols.has("email_verified_at")) db.exec("ALTER TABLE users ADD COLUMN email_verified_at INTEGER");
   if (!userCols.has("is_admin")) db.exec("ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0");
+  if (!userCols.has("display_name")) db.exec("ALTER TABLE users ADD COLUMN display_name TEXT");
+  if (!userCols.has("avatar")) db.exec("ALTER TABLE users ADD COLUMN avatar TEXT");
+  if (!userCols.has("prefs")) db.exec("ALTER TABLE users ADD COLUMN prefs TEXT");
   const passkeyCols = new Set((db.prepare("PRAGMA table_info(passkeys)").all() as { name: string }[]).map((r) => r.name));
   if (!passkeyCols.has("rp_id")) db.exec("ALTER TABLE passkeys ADD COLUMN rp_id TEXT");
   db.exec("CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users(email) WHERE email IS NOT NULL");
@@ -274,6 +290,9 @@ export function openStore(path: string, now: () => number = Date.now) {
         email: null,
         email_verified_at: null,
         is_admin: 0,
+        display_name: null,
+        avatar: null,
+        prefs: null,
       };
       run(
         "INSERT INTO users (id, username, password_hash, webauthn_handle, created_at) VALUES (?, ?, ?, ?, ?)",
@@ -286,6 +305,25 @@ export function openStore(path: string, now: () => number = Date.now) {
     setEmail: (userId: string, email: string) => void run("UPDATE users SET email = ?, email_verified_at = ? WHERE id = ?", email, now(), userId),
     setAdmin: (userId: string, on: boolean) => void run("UPDATE users SET is_admin = ? WHERE id = ?", on ? 1 : 0, userId),
     setPasswordHash: (userId: string, hash: string) => void run("UPDATE users SET password_hash = ? WHERE id = ?", hash, userId),
+
+    // profile
+    setDisplayName: (userId: string, name: string | null) => void run("UPDATE users SET display_name = ? WHERE id = ?", name, userId),
+    setPrefs: (userId: string, json: string) => void run("UPDATE users SET prefs = ? WHERE id = ?", json, userId),
+    /** Sets the avatar to the first letter (null) or an icon ("icon:<name>"), dropping any image. */
+    setAvatarChoice: (userId: string, avatar: string | null) => tx(() => {
+      run("DELETE FROM avatars WHERE user_id = ?", userId);
+      run("UPDATE users SET avatar = ? WHERE id = ?", avatar, userId);
+    }),
+    setAvatarImage: (userId: string, type: string, data: Uint8Array, hash: string) => tx(() => {
+      run(
+        `INSERT INTO avatars (user_id, type, data, hash, updated_at) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(user_id) DO UPDATE SET type = excluded.type, data = excluded.data, hash = excluded.hash, updated_at = excluded.updated_at`,
+        userId, type, data, hash, now(),
+      );
+      run("UPDATE users SET avatar = 'image' WHERE id = ?", userId);
+    }),
+    avatarImage: (userId: string) => one<{ type: string; data: Uint8Array; hash: string }>("SELECT type, data, hash FROM avatars WHERE user_id = ?", userId),
+    avatarHash: (userId: string) => one<{ hash: string }>("SELECT hash FROM avatars WHERE user_id = ?", userId)?.hash,
     /** Removes the user; their devices, passkeys and codes go with them (ON DELETE CASCADE). */
     removeUser(userId: string): number {
       const n = one<{ n: number }>("SELECT COUNT(*) AS n FROM devices WHERE user_id = ? AND revoked_at IS NULL", userId)!.n;
