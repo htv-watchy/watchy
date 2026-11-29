@@ -5,11 +5,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:watchy_mac/api.dart';
-import 'package:watchy_mac/approve.dart';
-import 'package:watchy_mac/auth.dart';
-import 'package:watchy_mac/main.dart';
-import 'package:watchy_mac/ui.dart';
+import 'package:watchy_core/api.dart';
+import 'package:watchy_core/approve.dart';
+import 'package:watchy_core/auth.dart';
+import 'package:watchy_core/main.dart';
+import 'package:watchy_core/ui.dart';
 
 const _tv = {'name': 'Living room TV', 'platform': 'androidtv', 'expires_in': 512};
 

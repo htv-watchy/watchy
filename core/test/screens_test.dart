@@ -4,12 +4,12 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:watchy_mac/api.dart';
-import 'package:watchy_mac/desktop.dart';
-import 'package:watchy_mac/guide.dart';
-import 'package:watchy_mac/home.dart';
-import 'package:watchy_mac/models.dart';
-import 'package:watchy_mac/ui.dart';
+import 'package:watchy_core/api.dart';
+import 'package:watchy_core/desktop.dart';
+import 'package:watchy_core/guide.dart';
+import 'package:watchy_core/home.dart';
+import 'package:watchy_core/models.dart';
+import 'package:watchy_core/ui.dart';
 
 Future<void> _font(String family, List<String> files) async {
   final l = FontLoader(family);

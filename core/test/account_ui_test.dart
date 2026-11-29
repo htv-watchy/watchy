@@ -4,12 +4,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:watchy_mac/api.dart';
-import 'package:watchy_mac/auth.dart';
-import 'package:watchy_mac/desktop_home.dart';
-import 'package:watchy_mac/main.dart';
-import 'package:watchy_mac/nav.dart';
-import 'package:watchy_mac/ui.dart';
+import 'package:watchy_core/api.dart';
+import 'package:watchy_core/auth.dart';
+import 'package:watchy_core/desktop_home.dart';
+import 'package:watchy_core/main.dart';
+import 'package:watchy_core/nav.dart';
+import 'package:watchy_core/ui.dart';
 
 void main() {
   late SharedPreferences prefs;

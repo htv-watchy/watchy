@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:watchy_mac/streams.dart';
+import 'package:watchy_core/streams.dart';
 
 void main() {
   const ts = 'https://tv.example/s3cr3t/ch_0a1b/index.m3u8';

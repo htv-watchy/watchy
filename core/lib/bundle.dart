@@ -1,13 +1,13 @@
 /// Where this package's fonts and art sit in the app bundle.
 ///
-/// The desktop runners in this repo build `watchy_mac` as the app itself, so its assets keep their
-/// plain keys (`assets/public/...`, font family `PTSans`). The phone app (htv-watchy/watchy-mobile)
-/// depends on `watchy_mac` as a package, and Flutter files a package's assets and fonts under
-/// `packages/watchy_mac/`. That app builds with `--dart-define=WATCHY_ASSET_PACKAGE=watchy_mac`
-/// (its `defines.json`), which turns on the prefix below.
+/// Both apps depend on `watchy_core` as a package: the desktop shell (htv-watchy/watchy-app) and the
+/// phone app (htv-watchy/watchy-mobile). Flutter files a package's assets and fonts under
+/// `packages/watchy_core/`, so those apps build with `--dart-define=WATCHY_ASSET_PACKAGE=watchy_core`,
+/// which turns on the prefix below. Builds of this package on its own (`flutter test` in `core/`) leave
+/// the define empty, so the assets keep their plain keys (`assets/public/...`, font family `PTSans`).
 library;
 
 const assetPackage = String.fromEnvironment('WATCHY_ASSET_PACKAGE');
 
-/// `''` in this repo's builds, `packages/<assetPackage>/` in the phone app.
+/// `''` when `core/` builds on its own, `packages/<assetPackage>/` in the desktop and phone apps.
 const assetPrefix = assetPackage == '' ? '' : 'packages/$assetPackage/';

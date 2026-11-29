@@ -4,14 +4,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:watchy_mac/api.dart';
-import 'package:watchy_mac/auth.dart';
-import 'package:watchy_mac/desktop_window.dart';
-import 'package:watchy_mac/guide.dart';
-import 'package:watchy_mac/home.dart';
-import 'package:watchy_mac/main.dart';
-import 'package:watchy_mac/settings.dart';
-import 'package:watchy_mac/ui.dart';
+import 'package:watchy_core/api.dart';
+import 'package:watchy_core/auth.dart';
+import 'package:watchy_core/desktop_window.dart';
+import 'package:watchy_core/guide.dart';
+import 'package:watchy_core/home.dart';
+import 'package:watchy_core/main.dart';
+import 'package:watchy_core/settings.dart';
+import 'package:watchy_core/ui.dart';
 
 void main() {
   testWidgets('F11 and Alt+Enter toggle full screen', (t) async {

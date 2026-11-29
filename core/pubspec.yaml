@@ -1,5 +1,5 @@
-name: watchy_mac
-description: Watchy for macOS.
+name: watchy_core
+description: "Watchy core: every screen, service and model shared by the desktop and phone apps."
 publish_to: none
 version: 1.0.0+1
 

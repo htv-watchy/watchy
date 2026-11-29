@@ -3,13 +3,13 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:watchy_mac/api.dart';
-import 'package:watchy_mac/desktop_home.dart';
-import 'package:watchy_mac/game_sheet.dart';
-import 'package:watchy_mac/home.dart';
-import 'package:watchy_mac/models.dart';
-import 'package:watchy_mac/settings.dart';
-import 'package:watchy_mac/ui.dart';
+import 'package:watchy_core/api.dart';
+import 'package:watchy_core/desktop_home.dart';
+import 'package:watchy_core/game_sheet.dart';
+import 'package:watchy_core/home.dart';
+import 'package:watchy_core/models.dart';
+import 'package:watchy_core/settings.dart';
+import 'package:watchy_core/ui.dart';
 
 Channel ch(String id, String game, String provider) {
   final m = RegExp(r'^(\S+) @ (\S+)$').firstMatch(game);

@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:watchy_mac/models.dart';
-import 'package:watchy_mac/player_controls.dart';
-import 'package:watchy_mac/ui.dart';
+import 'package:watchy_core/models.dart';
+import 'package:watchy_core/player_controls.dart';
+import 'package:watchy_core/ui.dart';
 
 const _s = Duration(seconds: 1);
 

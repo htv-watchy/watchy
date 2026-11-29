@@ -1,10 +1,10 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:watchy_mac/api.dart';
-import 'package:watchy_mac/guide.dart';
-import 'package:watchy_mac/models.dart';
-import 'package:watchy_mac/ui.dart';
+import 'package:watchy_core/api.dart';
+import 'package:watchy_core/guide.dart';
+import 'package:watchy_core/models.dart';
+import 'package:watchy_core/ui.dart';
 
 void main() {
   late List<Channel> channels;

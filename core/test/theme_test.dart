@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:watchy_mac/settings.dart';
-import 'package:watchy_mac/ui.dart';
+import 'package:watchy_core/settings.dart';
+import 'package:watchy_core/ui.dart';
 
 void main() {
   test('Ice palette matches watchy.tokens.json (spot check)', () {

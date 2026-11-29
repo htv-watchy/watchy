@@ -8,12 +8,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:watchy_mac/auth.dart' show ApiException, AuthException;
-import 'package:watchy_mac/desktop_home.dart';
-import 'package:watchy_mac/nav.dart';
-import 'package:watchy_mac/stats.dart';
-import 'package:watchy_mac/stats_view.dart';
-import 'package:watchy_mac/ui.dart';
+import 'package:watchy_core/auth.dart' show ApiException, AuthException;
+import 'package:watchy_core/desktop_home.dart';
+import 'package:watchy_core/nav.dart';
+import 'package:watchy_core/stats.dart';
+import 'package:watchy_core/stats_view.dart';
+import 'package:watchy_core/ui.dart';
 
 Finder _rich(String s) => find.text(s, findRichText: true);
 

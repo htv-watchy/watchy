@@ -1,8 +1,8 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:watchy_mac/ui.dart';
-import 'package:watchy_mac/updater.dart';
+import 'package:watchy_core/ui.dart';
+import 'package:watchy_core/updater.dart';
 
 void main() {
   test('self-update is off on mobile and unknown OSes', () {

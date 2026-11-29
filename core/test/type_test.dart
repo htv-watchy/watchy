@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:watchy_mac/ui.dart';
+import 'package:watchy_core/ui.dart';
 
 // Sizes from watchy/docs/design/foundations/fonts-and-icons.md §2 (Desktop, Phone).
 void main() {

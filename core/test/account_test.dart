@@ -4,9 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:watchy_mac/account.dart';
-import 'package:watchy_mac/auth.dart';
-import 'package:watchy_mac/ui.dart' show fmtTime;
+import 'package:watchy_core/account.dart';
+import 'package:watchy_core/auth.dart';
+import 'package:watchy_core/ui.dart' show fmtTime;
 
 /// A fake key backend: profile and prefs in memory, every call logged as "METHOD path body".
 class FakeServer {

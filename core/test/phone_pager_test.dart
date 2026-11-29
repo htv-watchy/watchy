@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:watchy_mac/phone_pager.dart';
+import 'package:watchy_core/phone_pager.dart';
 
 void main() {
   final platforms = TargetPlatformVariant(const {TargetPlatform.android, TargetPlatform.iOS});

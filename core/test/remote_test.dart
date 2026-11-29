@@ -4,12 +4,12 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:watchy_mac/auth.dart';
-import 'package:watchy_mac/remote.dart';
-import 'package:watchy_mac/remote_key.dart';
-import 'package:watchy_mac/remote_lan.dart';
-import 'package:watchy_mac/remote_link.dart';
-import 'package:watchy_mac/remote_proto.dart';
+import 'package:watchy_core/auth.dart';
+import 'package:watchy_core/remote.dart';
+import 'package:watchy_core/remote_key.dart';
+import 'package:watchy_core/remote_lan.dart';
+import 'package:watchy_core/remote_link.dart';
+import 'package:watchy_core/remote_proto.dart';
 
 final _keyBytes = List<int>.generate(32, (i) => i);
 final _otherBytes = List<int>.generate(32, (i) => 255 - i);

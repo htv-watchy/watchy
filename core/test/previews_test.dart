@@ -4,12 +4,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:watchy_mac/api.dart';
-import 'package:watchy_mac/auth.dart' show AuthClient;
-import 'package:watchy_mac/game_sheet.dart';
-import 'package:watchy_mac/home.dart';
-import 'package:watchy_mac/models.dart';
-import 'package:watchy_mac/ui.dart';
+import 'package:watchy_core/api.dart';
+import 'package:watchy_core/auth.dart' show AuthClient;
+import 'package:watchy_core/game_sheet.dart';
+import 'package:watchy_core/home.dart';
+import 'package:watchy_core/models.dart';
+import 'package:watchy_core/ui.dart';
 
 Channel ch(String id, String game, String provider) {
   final m = RegExp(r'^(\S+) @ (\S+)$').firstMatch(game);

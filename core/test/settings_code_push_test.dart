@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:watchy_mac/code_push.dart';
-import 'package:watchy_mac/settings.dart';
-import 'package:watchy_mac/ui.dart';
+import 'package:watchy_core/code_push.dart';
+import 'package:watchy_core/settings.dart';
+import 'package:watchy_core/ui.dart';
 
 Future<void> _pump(WidgetTester t, CodePushState s) async {
   t.view.physicalSize = const Size(390, 844);

@@ -6,11 +6,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:watchy_mac/api.dart';
-import 'package:watchy_mac/auth.dart';
-import 'package:watchy_mac/setup.dart';
-import 'package:watchy_mac/signin.dart';
-import 'package:watchy_mac/ui.dart';
+import 'package:watchy_core/api.dart';
+import 'package:watchy_core/auth.dart';
+import 'package:watchy_core/setup.dart';
+import 'package:watchy_core/signin.dart';
+import 'package:watchy_core/ui.dart';
 
 Future<void> _font(String family, List<String> files) async {
   final l = FontLoader(family);
