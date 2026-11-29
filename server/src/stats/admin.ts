@@ -12,8 +12,8 @@ import { createStats } from "./service.ts";
 export const STATS_USAGE = `
   stats-pull [--no-leaders] [--no-season] [--date YYYY-MM-DD | --game <id>]
                             Pull now (leader boards and season tables; game tables for a date or game)
-  stats-pull --after-games YYYY-MM-DD
-                            Pull what the scheduler pulls after that date's games go final
+  stats-pull --after-games YYYY-MM-DD [--only <gameId>]
+                            Pull what the scheduler pulls after that date's games (or one game) go final
                             (boards, those games, and the season rows of the teams that played)
   stats-endpoints           The endpoint manifest: every feed request, its pages and rows
   stats-runs                The last 20 pulls
@@ -68,7 +68,8 @@ export async function runStatsAdmin(argv: string[], config: Config, io: Io): Pro
         const after = opt("--after-games");
         if (after) {
           if (!/^\d{4}-\d{2}-\d{2}$/.test(after)) { io.err("--after-games takes YYYY-MM-DD."); return 1; }
-          const games = await stats.collector.finishedGames(after);
+          const only = Number(opt("--only"));
+          const games = (await stats.collector.finishedGames(after)).filter((x) => !only || x.id === only);
           if (!games.length) { io.err(`No finished games on ${after}.`); return 1; }
           const run = await stats.collector.pull({ ...stats.collector.afterGames(games), trigger: "manual" });
           io.out(summary(run));
