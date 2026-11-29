@@ -83,7 +83,7 @@ Admin CLI (`docker exec key node src/admin.ts <command>`):
 | Command | Does |
 |---|---|
 | `stats-pull [--no-leaders] [--no-season] [--date YYYY-MM-DD \| --game <id>]` | Pull now |
-| `stats-pull --after-games YYYY-MM-DD` | Pull what an after-game run pulls for that date's finished games |
+| `stats-pull --after-games YYYY-MM-DD [--only <gameId>]` | Pull what an after-game run pulls for that date's finished games (or one) |
 | `stats-endpoints` | The endpoint manifest |
 | `stats-runs` / `stats-run <id>` | The run log / one run per board and table |
 | `stats-tables` | Tables and row counts |

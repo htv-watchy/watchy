@@ -308,6 +308,9 @@ test("reports with several rows per team keep them all (days between games), and
   assert.equal(item.changed_rows, 0);
   assert.equal(item.error, null);
   assert.ok(h.db.rowsOf("team_daysbetweengames_season").some((r) => r._key === `22:${SEASON}:2:1`));
+  // Pages are sorted by team and days rest, so rows can't shift between pages.
+  assert.ok(h.nhl.calls.some((c) => c.url.includes("/team/daysbetweengames?") &&
+    decodeURIComponent(c.url).includes('[{"property":"teamId","direction":"ASC"},{"property":"daysRest","direction":"ASC"}]')));
   // A row stored under the old key (no days-rest part) is removed on the next pull.
   h.db.db.exec("DELETE FROM stats_page_cache"); // as right after the upgrade: no page hashes yet
   h.db.db.prepare(`INSERT INTO team_daysbetweengames_season (_key, _season, _game_type, _hash, _first_seen, _updated_at, _run_id) VALUES (?, ?, 2, 'x', 0, 0, 0)`).run(`22:${SEASON}:2`, SEASON);

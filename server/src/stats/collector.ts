@@ -203,9 +203,12 @@ export function createCollector(o: { db: StatsDb; feed: Feed; log: Logger; categ
     let total = 0;
     let pages = 0;
     let unchangedPages = 0;
-    const first = reportUrl({ entity, report, game: level === "game", cayenne, start: 0 });
+    // Paging needs a sort that is unique per row, or rows shift between pages: the id plus any key extras.
+    const extra = KEY_EXTRAS[`${entity}.${report}`] ?? [];
+    const sort = [idField(entity), ...extra].map((property) => ({ property, direction: "ASC" as const }));
+    const first = reportUrl({ entity, report, game: level === "game", cayenne, start: 0, sort });
     for (let start = 0; ; start += PAGE) {
-      const res = await page<Raw>(reportUrl({ entity, report, game: level === "game", cayenne, start }));
+      const res = await page<Raw>(reportUrl({ entity, report, game: level === "game", cayenne, start, sort }));
       pages++;
       if (res.same) unchangedPages++;
       total = Number(res.body.total) || 0;
@@ -220,7 +223,6 @@ export function createCollector(o: { db: StatsDb; feed: Feed; log: Logger; categ
     }
     const id = idField(entity);
     // Reports with more than one row per team or player (team days between games: one row per days-rest bucket).
-    const extra = KEY_EXTRAS[`${entity}.${report}`] ?? [];
     const part = (row: Row) => extra.map((f) => `:${row[f]}`).join("");
     const keyed = all.map((row) => {
       const rowSeason = level === "season" ? s.season : seasonOfGame(row.gameId) ?? s.season;
