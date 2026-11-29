@@ -70,10 +70,10 @@
     if (main) primary.textContent = "Download for " + PLATFORMS[main].label;
 
     latest(APP_REPO).then(function (rel) {
-      version.textContent = "Latest release: " + rel.tag + ".";
+      version.textContent = "Latest release: " + rel.tag + (main ? " · " + (find(rel, PLATFORMS[main].files[0].suffix) || {}).name : "") + ".";
       if (main) {
         var a = find(rel, PLATFORMS[main].files[0].suffix);
-        if (a) { primary.href = a.url; primary.title = a.name; }
+        if (a) { primary.href = a.url; primary.setAttribute("download", ""); }
       }
       others.textContent = "";
       Object.keys(PLATFORMS).forEach(function (k) {

@@ -64,3 +64,16 @@
 .watchy-cards strong { display: block; font-family: "Barlow Condensed", var(--md-text-font); font-weight: 600; font-size: 1.2em; }
 .watchy-cards span { color: var(--md-default-fg-color--light); font-size: .85em; }
 .watchy-cards > p { display: contents; }
+
+/* Primary buttons use the accent (Material's default is the header color, too dark here). */
+.md-typeset .md-button--primary {
+  background-color: var(--md-accent-fg-color);
+  border-color: var(--md-accent-fg-color);
+  color: var(--watchy-on-accent);
+}
+.md-typeset .md-button--primary:hover,
+.md-typeset .md-button--primary:focus-visible {
+  background-color: var(--md-default-fg-color);
+  border-color: var(--md-default-fg-color);
+  color: var(--md-default-bg-color);
+}
