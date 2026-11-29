@@ -318,7 +318,7 @@ class _ShellState extends State<Shell> {
                 ? Center(child: CircularProgressIndicator(color: c.accent))
                 : _tab == 1
                     ? GuideView(channels: _channels!, programmes: _guide, onPlay: _play)
-                    : HomeView(games: live, error: _error, onPlay: _play),
+                    : HomeView(games: live, error: _error, onPlay: _play, prefs: widget.api.prefs),
           ),
         ]),
       ),

@@ -32,15 +32,33 @@ class HomeView extends StatelessWidget {
         ]),
       );
     }
+    // Desktop list: the favourite team's games first (Settings → Home), then the usual order.
+    final team = prefs == null ? null : FavouriteTeam.read(prefs!);
+    final list = [...teamGames(games, team), for (final g in games) if (!isTeamGame(g, team)) g];
     return FocusTraversalGroup(
       child: ListView.separated(
         padding: const EdgeInsets.fromLTRB(36, 14, 36, 40),
-        itemCount: games.length,
+        itemCount: list.length,
         separatorBuilder: (_, __) => const SizedBox(height: 28),
-        itemBuilder: (_, i) => _GameRow(games[i], onPlay, autofocus: i == 0),
+        itemBuilder: (_, i) => _GameRow(list[i], onPlay, autofocus: i == 0),
       ),
     );
   }
+}
+
+bool isTeamGame(Game g, String? team) => team != null && (g.away == team || g.home == team);
+
+/// [team]'s games in Home order: live first, then by start.
+List<Game> teamGames(List<Game> games, String? team) => [for (final g in games) if (isTeamGame(g, team)) g];
+
+/// The hero's games: with a favourite team, its live game (else its next one) first, then the usual
+/// featured games (live, else upcoming) without it; at most 4.
+List<Game> featuredGames(List<Game> games, String? team) {
+  final live = [for (final g in games) if (g.live) g], next = [for (final g in games) if (!g.live) g];
+  final usual = live.isNotEmpty ? live : next;
+  final mine = teamGames(games, team);
+  final lead = mine.isEmpty ? null : mine.first;
+  return [if (lead != null) lead, for (final g in usual) if (g != lead) g].take(4).toList();
 }
 
 class _GameRow extends StatelessWidget {
@@ -94,7 +112,8 @@ class _GameRow extends StatelessWidget {
 }
 
 /// Phone and tablet Home (Figma `29:1290` phone, `33:1635` tablet): hero carousel of featured games,
-/// Live now and Up next rails, and a rail for the favourite team (Settings → Home) when one is set.
+/// a rail for the favourite team (Settings → Home) when one is set, then Live now and Up next.
+/// With a favourite team, its game leads the hero.
 /// Tapping a card opens the game sheet; the hero's Watch plays the first broadcast.
 class TouchHome extends StatelessWidget {
   final List<Game> games;
@@ -108,17 +127,18 @@ class TouchHome extends StatelessWidget {
     final phone = FormFactor.of(context) == FormFactor.phone;
     final live = [for (final g in games) if (g.live) g], next = [for (final g in games) if (!g.live) g];
     final team = prefs == null ? null : FavouriteTeam.read(prefs!);
-    final mine = team == null ? const <Game>[] : [for (final g in games) if (g.away == team || g.home == team) g];
+    final mine = teamGames(games, team);
     final format = prefs == null ? StreamFormat.auto : Streams.setting(prefs!);
     void open(Game g) => showGameSheet(context, g, onPlay: onPlay, onCast: onCast, format: format);
-    final featured = (live.isNotEmpty ? live : next).take(4).toList();
+    final featured = featuredGames(games, team);
     return ListView(
       padding: EdgeInsets.only(top: 4, bottom: 28 + MediaQuery.paddingOf(context).bottom), // clear of the floating nav
       children: [
         _Hero(featured, phone: phone, onWatch: (g) => onPlay(g.feeds.first), onOpen: open),
+        // The favourite team's row comes first, above Live now.
+        if (mine.isNotEmpty) _Rail(teamName(team) ?? team!, mine, phone: phone, onOpen: open, teamRail: true),
         if (live.isNotEmpty) _Rail('Live now', live, phone: phone, onOpen: open),
         if (next.isNotEmpty) _Rail('Up next', next, phone: phone, onOpen: open),
-        if (mine.isNotEmpty) _Rail(teamName(team)!, mine, phone: phone, onOpen: open, teamRail: true),
       ],
     );
   }

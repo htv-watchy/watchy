@@ -44,6 +44,28 @@ void main() {
     expect(feedLabel(ch('1', 'EDM @ VAN', 'ESPN+')), isNull);
   });
 
+  group('favourite team first', () {
+    final soon = DateTime.now().add(const Duration(hours: 1));
+    final a = game('NYI @ PHI', [ch('1', 'NYI @ PHI', 'SN')]), b = game('UTA @ DAL', [ch('2', 'UTA @ DAL', 'SN')]);
+    final oilersLive = game('EDM @ SEA', [ch('3', 'EDM @ SEA', 'SN')]);
+    final oilersNext = game('CGY @ EDM', [ch('4', 'CGY @ EDM', 'SN')], live: false, start: soon);
+    final oilersLater = game('EDM @ VAN', [ch('5', 'EDM @ VAN', 'SN')], live: false, start: soon.add(const Duration(days: 1)));
+
+    test('hero leads with the team\'s live game, then the usual live games', () {
+      expect(featuredGames([a, b, oilersLive, oilersNext], 'EDM'), [oilersLive, a, b]);
+    });
+
+    test('no live team game: the team\'s next game leads', () {
+      expect(featuredGames([a, b, oilersNext, oilersLater], 'EDM'), [oilersNext, a, b]);
+    });
+
+    test('no team, or no team game: usual order, at most 4', () {
+      final many = [a, b, oilersLive, game('X @ Y', [ch('6', 'X @ Y', 'SN')]), game('P @ Q', [ch('7', 'P @ Q', 'SN')])];
+      expect(featuredGames(many, null), many.take(4).toList());
+      expect(featuredGames([a, b], 'TOR'), [a, b]);
+    });
+  });
+
   group('phone Home', () {
     late SharedPreferences prefs;
     final games = [
@@ -79,6 +101,17 @@ void main() {
       await pump(t, team: 'VAN');
       await t.scrollUntilVisible(find.text('Canucks'), 200, scrollable: find.byType(Scrollable).first);
       expect(find.text('Canucks'), findsOneWidget);
+    });
+
+    testWidgets('favourite team: its row sits above Live now and its game leads the hero', (t) async {
+      await pump(t, team: 'BOS');
+      final scroll = find.byType(Scrollable).first;
+      await t.scrollUntilVisible(find.text('Bruins'), 200, scrollable: scroll);
+      await t.scrollUntilVisible(find.text('Live now').last, 200, scrollable: scroll);
+      expect(t.getRect(find.text('Bruins')).top, lessThan(t.getRect(find.text('Live now').last).top));
+      await t.drag(scroll, const Offset(0, 3000));
+      await t.pumpAndSettle();
+      expect(find.descendant(of: find.byType(PageView), matching: find.text('Rangers at Bruins')), findsOneWidget);
     });
 
     testWidgets('hero Watch plays the first broadcast', (t) async {
@@ -151,6 +184,11 @@ void main() {
     testWidgets('desktop keeps the list Home', (t) async {
       await pump(t, size: const Size(1440, 900));
       expect(find.byType(TouchHome), findsNothing);
+    });
+
+    testWidgets('desktop list: the favourite team\'s games come first', (t) async {
+      await pump(t, team: 'BOS', size: const Size(1440, 900));
+      expect(t.getRect(find.text('NYR @ BOS')).top, lessThan(t.getRect(find.text('EDM @ VAN')).top));
     });
   });
 
