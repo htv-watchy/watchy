@@ -41,9 +41,6 @@ class RemoteReceiver {
 /// Opens a direct link; replaced in tests.
 typedef DirectConnect = Future<RemoteLink> Function({required String host, required int port, required RemoteKey key, String? receiverId});
 
-Future<RemoteLink> _directConnect({required String host, required int port, required RemoteKey key, String? receiverId}) =>
-    DirectLink.connect(host: host, port: port, key: key, receiverId: receiverId);
-
 /// The receivers of this account and the sessions to them.
 class RemoteHub extends ChangeNotifier {
   final RemoteKeys keys;
@@ -61,7 +58,9 @@ class RemoteHub extends ChangeNotifier {
   bool _started = false;
 
   RemoteHub({required this.keys, required this.relay, this.lan, DirectConnect? direct, this.directRetry = const Duration(seconds: 60)})
-      : direct = direct ?? _directConnect;
+      : direct = direct ??
+            (({required host, required port, required key, receiverId}) =>
+                DirectLink.connect(host: host, port: port, key: key, receiverId: receiverId, name: relay.name));
 
   /// Known receivers, reachable ones first, then by name.
   List<RemoteReceiver> get receivers {

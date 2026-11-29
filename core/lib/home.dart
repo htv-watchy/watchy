@@ -16,11 +16,13 @@ class HomeView extends StatelessWidget {
   final ValueChanged<Channel> onPlay;
   /// Saved settings (favourite team, stream format) for the phone and tablet Home; optional on desktop.
   final SharedPreferences? prefs;
-  const HomeView({super.key, required this.games, required this.onPlay, this.error, this.prefs});
+  /// "Watch on…" for a broadcast (phone and tablet game sheet); null hides the button.
+  final ValueChanged<Channel>? onCast;
+  const HomeView({super.key, required this.games, required this.onPlay, this.error, this.prefs, this.onCast});
 
   @override
   Widget build(BuildContext context) {
-    if (games.isNotEmpty && FormFactor.of(context).touch) return TouchHome(games: games, onPlay: onPlay, prefs: prefs);
+    if (games.isNotEmpty && FormFactor.of(context).touch) return TouchHome(games: games, onPlay: onPlay, prefs: prefs, onCast: onCast);
     if (games.isEmpty) {
       return Center(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -98,7 +100,8 @@ class TouchHome extends StatelessWidget {
   final List<Game> games;
   final ValueChanged<Channel> onPlay;
   final SharedPreferences? prefs;
-  const TouchHome({super.key, required this.games, required this.onPlay, this.prefs});
+  final ValueChanged<Channel>? onCast;
+  const TouchHome({super.key, required this.games, required this.onPlay, this.prefs, this.onCast});
 
   @override
   Widget build(BuildContext context) {
@@ -107,7 +110,7 @@ class TouchHome extends StatelessWidget {
     final team = prefs == null ? null : FavouriteTeam.read(prefs!);
     final mine = team == null ? const <Game>[] : [for (final g in games) if (g.away == team || g.home == team) g];
     final format = prefs == null ? StreamFormat.auto : Streams.setting(prefs!);
-    void open(Game g) => showGameSheet(context, g, onPlay: onPlay, format: format);
+    void open(Game g) => showGameSheet(context, g, onPlay: onPlay, onCast: onCast, format: format);
     final featured = (live.isNotEmpty ? live : next).take(4).toList();
     return ListView(
       padding: const EdgeInsets.only(top: 4, bottom: 28),

@@ -70,6 +70,7 @@ class DirectLink implements RemoteLink {
     required int port,
     required RemoteKey key,
     String? receiverId,
+    String? name,
     Duration timeout = handshakeTimeout,
     Random? random,
   }) async {
@@ -84,7 +85,7 @@ class DirectLink implements RemoteLink {
     final link = DirectLink._(ws);
     try {
       final left = timeout - sw.elapsed;
-      await link._handshake(key, receiverId, random).timeout(left.isNegative ? Duration.zero : left);
+      await link._handshake(key, receiverId, random, name).timeout(left.isNegative ? Duration.zero : left);
       return link;
     } on TimeoutException {
       await link.close();
@@ -95,14 +96,17 @@ class DirectLink implements RemoteLink {
     }
   }
 
-  Future<void> _handshake(RemoteKey key, String? receiverId, Random? random) async {
+  Future<void> _handshake(RemoteKey key, String? receiverId, Random? random, [String? name]) async {
     final hello = await _next();
     final nr = hello['nonce'], r = hello['device_id'];
     if (hello['type'] != 'hello' || hello['v'] != 1 || nr is! String || r is! String) throw const HandshakeFailed('bad_hello');
     if (receiverId != null && r != receiverId) throw const HandshakeFailed('wrong_device');
     if (hello['key_id'] != key.keyId) throw const KeyMismatch();
     final nc = newNonce(random);
-    _ws.add(jsonEncode({'type': 'auth', 'device_id': key.deviceId, 'key_id': key.keyId, 'nonce': nc, 'mac': controllerMac(key.key, nr, nc, r)}));
+    _ws.add(jsonEncode({'type': 'auth', 'device_id': key.deviceId, 'key_id': key.keyId, 'nonce': nc, 'mac': controllerMac(key.key, nr, nc, r),
+      // Optional: the receiver shows it in its "Connected to <name>" toast.
+      if (name != null && name.isNotEmpty) 'name': name,
+    }));
     final ok = await _next();
     final m2 = ok['mac'];
     if (ok['type'] != 'auth_ok' || m2 is! String || !macEquals(m2, receiverMac(key.key, nr, nc, key.deviceId))) {

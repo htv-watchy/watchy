@@ -33,5 +33,9 @@ abstract final class Ph {
   static const update = IconData(0xe20c, fontFamily: _f); // download-simple
   static const retry = IconData(0xe036, fontFamily: _f); // arrow-clockwise
   static const disclosure = IconData(0xe13a, fontFamily: _f, matchTextDirection: true); // caret-right
+  static const volume = IconData(0xe44a, fontFamily: _f); // speaker-high
+  static const muted = IconData(0xe45c, fontFamily: _f); // speaker-x
+  static const minus = IconData(0xe32a, fontFamily: _f); // minus
+  static const plus = IconData(0xe3d4, fontFamily: _f); // plus
   static const dropdown = IconData(0xe136, fontFamily: _f); // caret-down
 }

@@ -51,6 +51,9 @@ class PhonePlayerControls extends StatelessWidget {
   final ValueChanged<Duration> onSeek;
   final ValueChanged<Channel> onFeed;
 
+  /// "Watch on…" (play this broadcast on a TV); null hides the button.
+  final VoidCallback? onCast;
+
   const PhonePlayerControls({
     super.key,
     required this.channel,
@@ -71,6 +74,7 @@ class PhonePlayerControls extends StatelessWidget {
     required this.onRetry,
     required this.onSeek,
     required this.onFeed,
+    this.onCast,
   });
 
   @override
@@ -134,6 +138,14 @@ class PhonePlayerControls extends StatelessWidget {
                   ]),
             ),
             const SizedBox(width: 8),
+            if (onCast != null)
+              _RoundButton(
+                  icon: Ph.cast,
+                  tooltip: 'Watch on…',
+                  size: 44,
+                  iconSize: 24,
+                  onTap: onCast,
+                  plain: true),
             _RoundButton(
                 icon: Ph.playerOptions,
                 tooltip: 'Stream format',

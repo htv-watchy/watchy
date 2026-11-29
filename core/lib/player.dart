@@ -24,7 +24,9 @@ class PlayerScreen extends StatefulWidget {
   final int index;
   /// Touch layout; defaults to iOS and Android.
   final bool? touch;
-  const PlayerScreen({super.key, required this.api, required this.onSignOut, required this.queue, required this.index, this.touch});
+  /// "Watch on…" for the broadcast on screen (touch layout); null hides the button.
+  final ValueChanged<Channel>? onCast;
+  const PlayerScreen({super.key, required this.api, required this.onSignOut, required this.queue, required this.index, this.touch, this.onCast});
   @override
   State<PlayerScreen> createState() => _PlayerScreenState();
 }
@@ -347,6 +349,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   onRetry: _tune,
                   onSeek: _seek,
                   onFeed: _pick,
+                  onCast: widget.onCast == null ? null : () { _hide?.cancel(); widget.onCast!(_ch); },
                 ),
               ),
             ),

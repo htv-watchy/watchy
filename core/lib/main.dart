@@ -17,6 +17,9 @@ import 'home.dart';
 import 'models.dart';
 import 'nav.dart';
 import 'player.dart';
+import 'player_controls.dart' show touchPlatform;
+import 'remote_control.dart';
+import 'remote_ui.dart';
 import 'settings.dart';
 import 'setup.dart';
 import 'updater.dart';
@@ -142,7 +145,9 @@ class _WatchyAppState extends State<WatchyApp> {
 class Shell extends StatefulWidget {
   final Api api;
   final ValueChanged<String?> onSignOut;
-  const Shell({super.key, required this.api, required this.onSignOut});
+  /// TV remote control. Defaults to the real one on iOS and Android with a device token; tests pass a fake.
+  final RemoteControl? remote;
+  const Shell({super.key, required this.api, required this.onSignOut, this.remote});
   @override
   State<Shell> createState() => _ShellState();
 }
@@ -156,6 +161,7 @@ class _ShellState extends State<Shell> {
   Update? _update;
   bool _prompted = false, _resumeInstall = false;
   AppLifecycleListener? _life;
+  RemoteControl? _remote;
 
   @override
   void initState() {
@@ -168,8 +174,19 @@ class _ShellState extends State<Shell> {
     _updates = Timer.periodic(const Duration(hours: 6), (_) => _checkUpdate());
     _refresh = Timer.periodic(const Duration(minutes: 2), (_) => _load());
     _tick = Timer.periodic(const Duration(seconds: 30), (_) => setState(() {}));
-    // Phones: back from "Install unknown apps" (Android) picks the install up again.
-    if (phoneUpdaterSupported()) _life = AppLifecycleListener(onResume: () { if (_resumeInstall && _update != null) _install(_update!); });
+    // Phones control this account's TVs (watchy/docs/remote-control.md). The relay refusing the
+    // token re-checks the sign-in, which signs out when it really ended.
+    _remote = widget.remote ??
+        (touchPlatform() && widget.api.token != null
+            ? RemoteControl.forApi(widget.api, onSignedOut: () => widget.api.refresh().catchError((Object e) { if (e is AuthException && mounted) widget.onSignOut(e.message); }))
+            : null);
+    _remote?.start().catchError((Object _) {});
+    _life = AppLifecycleListener(onResume: () {
+      // The network may have changed while the app was away.
+      _remote?.networkChanged();
+      // Phones: back from "Install unknown apps" (Android) picks the install up again.
+      if (phoneUpdaterSupported() && _resumeInstall && _update != null) _install(_update!);
+    });
   }
 
   @override
@@ -178,6 +195,7 @@ class _ShellState extends State<Shell> {
     _tick?.cancel();
     _updates?.cancel();
     _life?.dispose();
+    if (widget.remote == null) _remote?.dispose();
     super.dispose();
   }
 
@@ -216,15 +234,30 @@ class _ShellState extends State<Shell> {
     final games = buildGames(_channels ?? const [], _guide);
     final queue = [for (final g in games) ...g.feeds];
     Navigator.of(context).push(PageRouteBuilder(
-      pageBuilder: (_, __, ___) => PlayerScreen(api: widget.api, onSignOut: widget.onSignOut, queue: queue, index: queue.indexWhere((x) => x.id == c.id).clamp(0, queue.length - 1)),
+      pageBuilder: (_, __, ___) => PlayerScreen(api: widget.api, onSignOut: widget.onSignOut, queue: queue, index: queue.indexWhere((x) => x.id == c.id).clamp(0, queue.length - 1), onCast: _remote == null ? null : (c) => _watchOn(c, fromPlayer: true)),
       transitionsBuilder: (_, a, __, child) => FadeTransition(opacity: a, child: child),
     ));
   }
+
+  /// "Watch on…": pick a TV, open [c] there and show the remote. From the player, the phone's own
+  /// playback closes once a TV is picked.
+  Future<void> _watchOn(Channel c, {bool fromPlayer = false}) async {
+    final remote = _remote;
+    if (remote == null) return;
+    final tv = await showWatchOnSheet(context, remote, channel: c);
+    if (tv == null || !mounted) return;
+    if (fromPlayer) Navigator.of(context).pop();
+    remote.watch(tv, c);
+    _openRemote();
+  }
+
+  void _openRemote() => Navigator.of(context).push(MaterialPageRoute(builder: (_) => RemoteScreen(remote: _remote!)));
 
   @override
   Widget build(BuildContext context) {
     final c = context.c;
     final live = (_channels == null) ? null : buildGames(_channels!, _guide);
+    _remote?.games = live ?? const [];
     final form = FormFactor.of(context);
     // A desktop window at 1100 px or narrower gets the tablet layout: it keeps the Ctrl shortcuts,
     // with Settings as its tab.
@@ -304,7 +337,7 @@ class _ShellState extends State<Shell> {
                 color: c.accent,
                 backgroundColor: c.surface,
                 notificationPredicate: (n) => n.metrics.axis == Axis.vertical,
-                child: _tab == 1 ? GuideView(channels: _channels!, programmes: _guide, onPlay: _play) : HomeView(games: live, error: _error, onPlay: _play, prefs: widget.api.prefs),
+                child: _tab == 1 ? GuideView(channels: _channels!, programmes: _guide, onPlay: _play) : HomeView(games: live, error: _error, onPlay: _play, prefs: widget.api.prefs, onCast: _remote == null ? null : _watchOn),
               );
     return Scaffold(
       body: SafeArea(
@@ -325,6 +358,8 @@ class _ShellState extends State<Shell> {
               ]),
             ),
           Expanded(child: body),
+          // While a TV is playing: what it shows, on Home.
+          if (_remote != null && _tab == 0) RemoteMiniBar(remote: _remote!, onOpen: _openRemote),
         ]),
       ),
       bottomNavigationBar: BottomNav(selected: _tab, onSelect: (i) => setState(() => _tab = i)),

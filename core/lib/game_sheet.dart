@@ -38,13 +38,21 @@ String? feedLabel(Channel c) => switch (feedRole(c)) {
 
 /// Game sheet (Figma `30:1304` phone, `33:2004` tablet): artwork, status, title, time and the broadcast list.
 /// Phone: a bottom sheet 54 below the top with a grabber. Tablet: a centred 600-wide card.
-/// Tapping a broadcast closes the sheet and calls [onPlay].
-Future<void> showGameSheet(BuildContext context, Game g, {required ValueChanged<Channel> onPlay, StreamFormat format = StreamFormat.auto}) {
+/// Tapping a broadcast closes the sheet and calls [onPlay]. With [onCast], each broadcast also gets a
+/// "Watch on…" button (play it on a TV), which closes the sheet and calls [onCast].
+Future<void> showGameSheet(BuildContext context, Game g, {required ValueChanged<Channel> onPlay, ValueChanged<Channel>? onCast, StreamFormat format = StreamFormat.auto}) {
   final phone = FormFactor.of(context) == FormFactor.phone;
   void play(BuildContext sheet, Channel c) {
     Navigator.of(sheet).pop();
     onPlay(c);
   }
+
+  ValueChanged<Channel>? cast(BuildContext sheet) => onCast == null
+      ? null
+      : (c) {
+          Navigator.of(sheet).pop();
+          onCast(c);
+        };
 
   if (phone) {
     return showModalBottomSheet(
@@ -55,7 +63,7 @@ Future<void> showGameSheet(BuildContext context, Game g, {required ValueChanged<
       barrierColor: context.c.scrim,
       clipBehavior: Clip.antiAlias,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
-      builder: (sheet) => GameSheet(g, format: format, grabber: true, onPlay: (c) => play(sheet, c)),
+      builder: (sheet) => GameSheet(g, format: format, grabber: true, onPlay: (c) => play(sheet, c), onCast: cast(sheet)),
     );
   }
   return showDialog(
@@ -66,7 +74,7 @@ Future<void> showGameSheet(BuildContext context, Game g, {required ValueChanged<
       clipBehavior: Clip.antiAlias,
       insetPadding: const EdgeInsets.all(24),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 600), child: GameSheet(g, format: format, onPlay: (c) => play(sheet, c))),
+      child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 600), child: GameSheet(g, format: format, onPlay: (c) => play(sheet, c), onCast: cast(sheet))),
     ),
   );
 }
@@ -76,7 +84,8 @@ class GameSheet extends StatelessWidget {
   final StreamFormat format;
   final bool grabber;
   final ValueChanged<Channel> onPlay;
-  const GameSheet(this.g, {super.key, required this.onPlay, this.format = StreamFormat.auto, this.grabber = false});
+  final ValueChanged<Channel>? onCast;
+  const GameSheet(this.g, {super.key, required this.onPlay, this.onCast, this.format = StreamFormat.auto, this.grabber = false});
 
   @override
   Widget build(BuildContext context) {
@@ -129,7 +138,7 @@ class GameSheet extends StatelessWidget {
             const SizedBox(height: 12),
             for (final (i, f) in g.feeds.indexed) ...[
               if (i > 0) const SizedBox(height: 10),
-              BroadcastRow(f, onTap: () => onPlay(f)),
+              BroadcastRow(f, onTap: () => onPlay(f), onCast: onCast == null ? null : () => onCast!(f)),
             ],
             const SizedBox(height: 16),
             Text('Plays in ${format.label} format. You can change it in Settings.', style: t.bodyS.copyWith(color: c.dim)),
@@ -141,45 +150,64 @@ class GameSheet extends StatelessWidget {
 }
 
 /// One broadcast in the game sheet (Figma "Broadcast row" 28:240): avatar, name, feed line, play icon. Tapping plays it.
+/// [onCast] adds a "Watch on…" button after it. [selected] marks the broadcast a TV is playing (remote screen).
 class BroadcastRow extends StatelessWidget {
   final Channel c;
   final VoidCallback onTap;
-  const BroadcastRow(this.c, {super.key, required this.onTap});
+  final VoidCallback? onCast;
+  final bool selected;
+  const BroadcastRow(this.c, {super.key, required this.onTap, this.onCast, this.selected = false});
 
   @override
   Widget build(BuildContext context) {
     final p = context.c, t = context.type, sub = feedLabel(c);
-    return Semantics(
-      button: true,
-      label: 'Watch on ${c.provider}${sub == null ? '' : ', ${sub.replaceAll('  ·  ', ', ')}'}',
-      excludeSemantics: true,
-      child: Material(
-        color: p.surface,
-        shape: RoundedRectangleBorder(side: BorderSide(color: p.stroke), borderRadius: BorderRadius.circular(12)),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(12),
-          focusColor: p.accent.withValues(alpha: .25),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 68),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
-              child: Row(children: [
-                ProviderAvatar(c.provider, size: 40),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                    Text(c.provider, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.labelL.copyWith(color: p.text)),
-                    if (sub != null) Padding(padding: const EdgeInsets.only(top: 2), child: Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.bodyS.copyWith(color: p.dim))),
+    final what = '${c.provider}${sub == null ? '' : ', ${sub.replaceAll('  ·  ', ', ')}'}';
+    return Material(
+      color: p.surface,
+      shape: RoundedRectangleBorder(side: BorderSide(color: selected ? p.accent : p.stroke), borderRadius: BorderRadius.circular(12)),
+      clipBehavior: Clip.antiAlias,
+      child: Row(children: [
+        Expanded(
+          child: Semantics(
+            button: true,
+            selected: selected,
+            label: selected ? 'Playing now: $what' : 'Watch on $what',
+            excludeSemantics: true,
+            child: InkWell(
+              onTap: onTap,
+              focusColor: p.accent.withValues(alpha: .25),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 68),
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(16, 12, onCast == null ? 12 : 4, 12),
+                  child: Row(children: [
+                    ProviderAvatar(c.provider, size: 40),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                        Text(c.provider, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.labelL.copyWith(color: p.text)),
+                        if (sub != null) Padding(padding: const EdgeInsets.only(top: 2), child: Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.bodyS.copyWith(color: p.dim))),
+                      ]),
+                    ),
+                    const SizedBox(width: 14),
+                    Icon(selected ? Ph.done : Ph.tilePlay, size: selected ? 24 : 32, color: p.accent),
                   ]),
                 ),
-                const SizedBox(width: 14),
-                Icon(Ph.tilePlay, size: 32, color: p.accent),
-              ]),
+              ),
             ),
           ),
         ),
-      ),
+        if (onCast != null)
+          Padding(
+            padding: const EdgeInsets.only(right: 4),
+            child: IconButton(
+              tooltip: 'Watch ${c.provider} on a TV',
+              onPressed: onCast,
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              icon: Icon(Ph.cast, size: 24, color: p.dim),
+            ),
+          ),
+      ]),
     );
   }
 }
