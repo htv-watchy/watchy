@@ -396,7 +396,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                           const SizedBox(height: 8),
                           Text(matchupName(_ch.away, _ch.home, _ch.game, long: true), maxLines: 1, overflow: TextOverflow.ellipsis, style: context.type.title3.copyWith(color: d.text)),
                           const SizedBox(height: 4),
-                          Text(_errorText ?? '${_ch.provider}${widget.queue.length > 1 ? '  ·  ${_i + 1}/${widget.queue.length}  ·  ↑↓ change stream' : ''}',
+                          Text(_errorText ?? '${_ch.broadcaster}${widget.queue.length > 1 ? '  ·  ${_i + 1}/${widget.queue.length}  ·  ↑↓ change stream' : ''}',
                               style: context.type.body.copyWith(color: _error != null ? d.error : d.text)),
                         ]),
                       ),

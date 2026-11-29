@@ -49,7 +49,7 @@ class WatchOnSheet extends StatelessWidget {
                 if (channel != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
-                    child: Text('${channel!.game}  ·  ${channel!.provider}', maxLines: 1, overflow: TextOverflow.ellipsis, style: t.body.copyWith(color: c.dim)),
+                    child: Text('${channel!.game}  ·  ${channel!.broadcaster}', maxLines: 1, overflow: TextOverflow.ellipsis, style: t.body.copyWith(color: c.dim)),
                   ),
                 const SizedBox(height: 16),
                 if (tvs.isEmpty) ...[

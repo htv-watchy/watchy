@@ -174,14 +174,7 @@ class DesktopButton extends StatelessWidget {
   }
 }
 
-/// "Home feed" / "Away feed" under the provider, unless the provider name already says so.
-String? feedRoleLabel(Channel c) {
-  final role = feedRole(c);
-  if (role == Role.other || RegExp(r'\b(home|away)\b', caseSensitive: false).hasMatch(c.provider)) return null;
-  return role == Role.home ? 'Home feed' : 'Away feed';
-}
-
-/// A stream of a game (Figma "Feed chip" 10:37): avatar, provider and feed. Rest: surface + stroke border.
+/// A stream of a game (Figma "Feed chip" 10:37): avatar, broadcaster and its tags (HOME / AWAY / language) top right. Rest: surface + stroke border.
 /// Hover: surface-hi. Selected (the stream playing): surface-hi + text + 4×24 accent bar under the label.
 class FeedChip extends StatelessWidget {
   final Channel channel;
@@ -192,11 +185,11 @@ class FeedChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.c, t = context.type;
     const r = BorderRadius.all(Radius.circular(10));
-    final role = feedRoleLabel(channel);
+    final role = tagsLabel(channel);
     return Semantics(
       button: true,
       selected: selected,
-      label: [channel.provider, if (role != null) role].join(', '),
+      label: [channel.broadcaster, if (role != null) role].join(', '),
       excludeSemantics: true,
       child: Hoverable(
         onTap: onTap,
@@ -210,12 +203,9 @@ class FeedChip extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.fromLTRB(8, 7, 16, 7),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  ProviderAvatar(channel.provider, size: 32),
+                  ProviderAvatar(channel.broadcaster, size: 32),
                   const SizedBox(width: 10),
-                  Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                    Text(channel.provider, style: t.labelS.copyWith(color: c.text, height: 1.25)),
-                    if (role != null) Text(role, style: t.caption.copyWith(color: c.dim, height: 1.2)),
-                  ]),
+                  nameWithTags(Text(channel.broadcaster, style: t.labelS.copyWith(color: c.text, height: 1.25)), channel, size: 11),
                 ]),
               ),
               if (selected) const Positioned(left: 49, bottom: 0, child: SelectedBar(true)),

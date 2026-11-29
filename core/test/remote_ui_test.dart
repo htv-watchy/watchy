@@ -226,10 +226,10 @@ void main() {
     testWidgets('change broadcast lists the same game and opens the other feed', (t) async {
       final remote = playing();
       await pump(t, RemoteScreen(remote: remote));
-      await t.scrollUntilVisible(find.text('TSN (away feed)'), 200, scrollable: find.byType(Scrollable).first);
+      await t.scrollUntilVisible(find.text('TSN'), 200, scrollable: find.byType(Scrollable).first);
       expect(find.text('CHANGE BROADCAST'), findsOneWidget);
       expect(find.bySemanticsLabel(RegExp('^Playing now: SN')), findsOneWidget);
-      await t.tap(find.text('TSN (away feed)'));
+      await t.tap(find.text('TSN'));
       expect(remote.calls, ['open 2']);
     });
 
@@ -325,9 +325,9 @@ void main() {
       final g = Game('EDM @ VAN', [ch('1', 'EDM @ VAN', 'SN (home feed)'), ch('2', 'EDM @ VAN', 'TSN (away feed)')], null, null, true, null);
       final played = <String>[], cast = <String>[];
       await pump(t, Scaffold(body: GameSheet(g, onPlay: (c) => played.add(c.id), onCast: (c) => cast.add(c.id))));
-      await t.scrollUntilVisible(find.byTooltip('Watch TSN (away feed) on a TV'), 200, scrollable: find.byType(Scrollable).first);
-      await t.tap(find.byTooltip('Watch TSN (away feed) on a TV'));
-      await t.tap(find.text('SN (home feed)'));
+      await t.scrollUntilVisible(find.byTooltip('Watch TSN on a TV'), 200, scrollable: find.byType(Scrollable).first);
+      await t.tap(find.byTooltip('Watch TSN on a TV'));
+      await t.tap(find.text('SN'));
       expect(cast, ['2']);
       expect(played, ['1']);
     });

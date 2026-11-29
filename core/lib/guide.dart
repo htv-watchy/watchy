@@ -101,7 +101,7 @@ class _Detail extends StatelessWidget {
   const _Detail(this.c, this.p);
   @override
   Widget build(BuildContext context) {
-    var meta = c.provider;
+    var meta = [c.broadcaster, ...c.tags].join(' ');
     if (p != null) meta += '  ·  ${fmtTime(p!.s)} – ${fmtTime(p!.e)}  ·  ${p!.soon || DateTime.now().isBefore(p!.s) ? 'Starting soon' : 'Live'}';
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(p?.title ?? c.game, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.type.title3),
@@ -129,13 +129,13 @@ class _Row extends StatelessWidget {
         SizedBox(
           width: 280,
           child: Row(children: [
-            ProviderAvatar(channel.provider, size: 36),
+            ProviderAvatar(channel.broadcaster, size: 36),
             const SizedBox(width: 12),
             Expanded(
               child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(channel.game, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.type.matchupS),
+                nameWithTags(Text(channel.game, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.type.matchupS), channel, spread: true, size: 11),
                 const SizedBox(height: 3),
-                Text(channel.provider, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.type.caption.copyWith(color: context.c.dim)),
+                Text(channel.broadcaster, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.type.caption.copyWith(color: context.c.dim)),
               ]),
             ),
             const SizedBox(width: 12),
@@ -342,7 +342,7 @@ class _TouchDetail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.type, dim = context.c.dim;
-    var meta = c.provider;
+    var meta = [c.broadcaster, ...c.tags].join(' ');
     if (p != null) meta += '  ·  ${fmtTime(p!.s)} – ${fmtTime(p!.e)}  ·  ${p!.soon || DateTime.now().isBefore(p!.s) ? 'Starting soon' : 'Live'}';
     return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
       Text(p?.title ?? c.game, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.title3),
@@ -361,13 +361,13 @@ class _ChannelLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.type, c = context.c;
     return Row(children: [
-      ProviderAvatar(ch.provider, size: 32),
+      ProviderAvatar(ch.broadcaster, size: 32),
       const SizedBox(width: 8),
       Expanded(
         child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(tablet ? ch.game : ch.provider, maxLines: 1, overflow: TextOverflow.ellipsis, style: tablet ? t.matchupS : t.labelS),
+          nameWithTags(Text(tablet ? ch.game : ch.broadcaster, maxLines: 1, overflow: TextOverflow.ellipsis, style: tablet ? t.matchupS : t.labelS), ch, spread: true, size: 10),
           const SizedBox(height: 2),
-          Text(tablet ? ch.provider : ch.game, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.caption.copyWith(color: c.dim, height: 1.2)),
+          Text(tablet ? ch.broadcaster : ch.game, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.caption.copyWith(color: c.dim, height: 1.2)),
         ]),
       ),
     ]);
@@ -394,7 +394,7 @@ class _CellState extends State<_Cell> {
     final time = p == null ? 'Live stream' : p.soon ? 'Starting soon' : '${fmtTime(p.s)} – ${fmtTime(p.e)}';
     return Semantics(
       button: true,
-      label: '${p?.title ?? widget.channel.game}, ${widget.channel.provider}, $time',
+      label: '${p?.title ?? widget.channel.game}, ${[widget.channel.broadcaster, if (tagsLabel(widget.channel) != null) tagsLabel(widget.channel)].join(', ')}, $time',
       excludeSemantics: true,
       child: FocusableActionDetector(
         onShowFocusHighlight: (v) => setState(() => _focus = v),

@@ -356,7 +356,7 @@ class WatchPill extends StatelessWidget {
   }
 }
 
-/// Website stream chip: a pill with the provider's round logo, its name, and Home/Away feed under it.
+/// Website stream chip: a pill with the provider's round logo, its name, and its tags (HOME / AWAY / language) top right.
 class StreamPill extends StatelessWidget {
   final Channel channel;
   final VoidCallback onTap;
@@ -365,10 +365,10 @@ class StreamPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.c, t = context.type;
     const r = BorderRadius.all(Radius.circular(999));
-    final role = feedRoleLabel(channel);
+    final role = tagsLabel(channel);
     return Semantics(
       button: true,
-      label: ['Watch on ${channel.provider}', if (role != null) role].join(', '),
+      label: ['Watch on ${channel.broadcaster}', if (role != null) role].join(', '),
       excludeSemantics: true,
       child: Hoverable(
         onTap: onTap,
@@ -381,12 +381,9 @@ class StreamPill extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(10, 9, 18, 9),
             decoration: BoxDecoration(color: hover ? c.surfaceHi : c.surface, border: Border.all(color: c.stroke), borderRadius: r),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              ProviderAvatar(channel.provider, size: 32),
+              ProviderAvatar(channel.broadcaster, size: 32),
               const SizedBox(width: 10),
-              Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                Text(channel.provider, style: t.label.copyWith(color: c.text, height: 1.2)),
-                if (role != null) ...[const SizedBox(height: 2), Text(role, style: t.labelXS.copyWith(color: c.dim, height: 1.2))],
-              ]),
+              nameWithTags(Text(channel.broadcaster, style: t.label.copyWith(color: c.text, height: 1.2)), channel),
             ]),
           ),
         ),

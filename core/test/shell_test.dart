@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:watchy_mac/auth.dart';
-import 'package:watchy_mac/desktop.dart';
 import 'package:watchy_mac/desktop_home.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:watchy_mac/api.dart';
@@ -192,8 +191,10 @@ void main() {
     expect(find.text('APPEARANCE'), findsNothing);
   });
 
-  test('feed role label: Home/Away feed unless the provider says so', () {
-    expect(feedRoleLabel(Channel(id: '1', name: 'TOR @ MTL · TSN (away feed)', url: '', game: 'TOR @ MTL', provider: 'TSN (away feed)', away: 'TOR', home: 'MTL')), isNull);
+  test('feed chip: the broadcaster loses its feed suffix, the tag says AWAY', () {
+    final c = Channel(id: '1', name: 'TOR @ MTL · TSN (away feed)', url: '', game: 'TOR @ MTL', provider: 'TSN (away feed)', away: 'TOR', home: 'MTL');
+    expect(c.broadcaster, 'TSN');
+    expect(tagsLabel(c), 'away');
   });
 
   test('Theme hint names the device and the current platform appearance', () {

@@ -41,9 +41,22 @@ void main() {
   });
 
   test('feed label names the home or away call', () {
-    expect(feedLabel(ch('1', 'EDM @ VAN', 'SN (home feed)')), 'Home feed  ·  Canucks call');
-    expect(feedLabel(ch('1', 'EDM @ VAN', 'TSN (away feed)')), 'Away feed  ·  Oilers call');
-    expect(feedLabel(ch('1', 'EDM @ VAN', 'ESPN+')), isNull);
+    expect(feedLabel(ch('1', 'EDM @ VAN', 'SN')), 'Canucks call');
+    expect(feedLabel(ch('1', 'EDM @ VAN', 'TSN (away feed)')), 'Oilers call');
+    expect(feedLabel(ch('1', 'EDM @ VAN', 'ESPN+ (national feed)')), isNull);
+  });
+
+  test('stream tags: HOME / AWAY and a language code unless English', () {
+    List<String> tags(String provider) => ch('1', 'EDM @ VAN', provider).tags;
+    expect(tags('SN West'), ['HOME']);
+    expect(tags('ESPN+ (away feed)'), ['AWAY']);
+    expect(tags('TVA Sports (french)'), ['FR']);
+    expect(tags('Nova Sport 2 (czech)'), ['CS']);
+    expect(tags('TSN (national feed)'), isEmpty);
+    expect(streamTags(ch('1', 'MTL @ TOR', 'TVA Sports'), role: 'french'), ['HOME', 'FR']);
+    expect(streamTags(ch('1', 'MTL @ TOR', 'RDS (away feed)'), role: 'french'), ['AWAY', 'FR']);
+    expect(streamName('ESPN+ (away feed)'), 'ESPN+');
+    expect(Channel(id: '1', name: 'CAR @ EDM', game: 'CAR @ EDM', provider: 'Main feed', url: 'u').tags, isEmpty);
   });
 
   group('favourite team first', () {

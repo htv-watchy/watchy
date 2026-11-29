@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'assets.dart';
 import 'models.dart';
+import 'stream_tags.dart';
+export 'stream_tags.dart';
 
 /// Ice palette, Dark and Light (source: `watchy/tokens/watchy.tokens.json`, `color.dark` / `color.light`).
 /// Read it with `context.c.<role>`; the app theme picks Dark or Light (Settings → Appearance).
@@ -159,6 +161,44 @@ Widget assetImage(String path, {BoxFit fit = BoxFit.cover, Alignment alignment =
   final fb = fallback ?? () => const SizedBox.shrink();
   if (path.endsWith('.svg')) return SvgPicture.asset(path, fit: fit, alignment: alignment, placeholderBuilder: (_) => const SizedBox.shrink());
   return Image.asset(path, fit: fit, alignment: alignment, errorBuilder: (_, __, ___) => fb(), filterQuality: FilterQuality.medium);
+}
+
+/// Stream tags (HOME / AWAY / language code, "HOME FR"), drawn top right of a stream option in the
+/// condensed title face. Nothing for an English national feed.
+class StreamTags extends StatelessWidget {
+  final Channel channel;
+  final double size;
+  const StreamTags(this.channel, {super.key, this.size = 12});
+  @override
+  Widget build(BuildContext context) {
+    final tags = channel.tags;
+    if (tags.isEmpty) return const SizedBox.shrink();
+    final c = context.c;
+    return ExcludeSemantics(
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        for (final (i, t) in tags.indexed) ...[
+          if (i > 0) SizedBox(width: size / 3),
+          Container(
+            padding: EdgeInsets.fromLTRB(size * .42, size * .25, size * .42, size * .17),
+            decoration: BoxDecoration(border: Border.all(color: c.strokeStrong), borderRadius: BorderRadius.circular(size / 3)),
+            child: Text(t, style: TextStyle(fontFamily: titleFont, fontWeight: FontWeight.w600, fontSize: size, height: 1, letterSpacing: size * .06, color: c.dim)),
+          ),
+        ],
+      ]),
+    );
+  }
+}
+
+/// A stream's name with its tags at the top right: packed after the name, or pushed to the far edge with [spread].
+Widget nameWithTags(Widget name, Channel c, {bool spread = false, double size = 12}) => Row(
+      mainAxisSize: spread ? MainAxisSize.max : MainAxisSize.min,
+      children: [spread ? Expanded(child: name) : Flexible(child: name), SizedBox(width: size * .67), StreamTags(c, size: size)],
+    );
+
+/// Spoken form of a stream's tags for semantics labels: "home, FR".
+String? tagsLabel(Channel c) {
+  final t = c.tags.map((t) => t == 'HOME' || t == 'AWAY' ? t.toLowerCase() : t).join(', ');
+  return t.isEmpty ? null : t;
 }
 
 class ProviderAvatar extends StatelessWidget {

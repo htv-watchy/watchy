@@ -36,10 +36,10 @@ void main() {
         () => expect(seekTarget(_s * 5, Duration.zero, 10), _s * 15));
   });
 
-  test('feed labels follow the feed role', () {
-    expect(feedLabel(_ch('1', 'Sportsnet Canucks')), 'Home feed');
-    expect(feedLabel(_ch('2', 'TSN Oilers')), 'Away feed');
-    expect(feedLabel(_ch('3', 'ESPN+')), isNull);
+  test('stream tags follow the feed', () {
+    expect(streamTags(_ch('1', 'Sportsnet Canucks')), ['HOME']);
+    expect(streamTags(_ch('2', 'TSN Oilers (away feed)')), ['AWAY']);
+    expect(streamTags(_ch('3', 'ESPN+ (national feed)')), isEmpty);
   });
 
   test('touch layout on iOS and Android only', () {
@@ -53,8 +53,8 @@ void main() {
   group('PhonePlayerControls', () {
     final feeds = [
       _ch('1', 'Sportsnet Canucks'),
-      _ch('2', 'TSN Oilers'),
-      _ch('3', 'ESPN+')
+      _ch('2', 'TSN Oilers (away feed)'),
+      _ch('3', 'ESPN+ (national feed)')
     ];
     late List<String> calls;
     setUp(() => calls = []);
@@ -141,10 +141,10 @@ void main() {
       expect(find.bySemanticsLabel('At live edge'), findsOneWidget);
     });
 
-    testWidgets('feed chips show home and away labels', (t) async {
+    testWidgets('feed chips show HOME and AWAY tags', (t) async {
       await pump(t);
-      expect(find.text('Home feed'), findsOneWidget);
-      expect(find.text('Away feed'), findsOneWidget);
+      expect(find.text('HOME'), findsOneWidget);
+      expect(find.text('AWAY'), findsOneWidget);
     });
 
     testWidgets('an error swaps play controls for retry', (t) async {

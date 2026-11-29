@@ -24,13 +24,6 @@ Duration seekTarget(Duration position, Duration duration, int seconds) {
   return duration > Duration.zero && t > duration ? duration : t;
 }
 
-/// "Home feed" / "Away feed" under a broadcast chip, or nothing for other feeds.
-String? feedLabel(Channel c) => switch (feedRole(c)) {
-      Role.home => 'Home feed',
-      Role.away => 'Away feed',
-      Role.other => null
-    };
-
 /// Touch controls drawn over the video on phones and tablets (Figma `21:500`, always Dark).
 /// Stateless: the player owns playback and visibility; every tap reports back through a callback.
 class PhonePlayerControls extends StatelessWidget {
@@ -131,8 +124,8 @@ class PhonePlayerControls extends StatelessWidget {
                     Text(
                         error ??
                             (count > 1
-                                ? '${channel.provider}  ·  ${index + 1}/$count'
-                                : channel.provider),
+                                ? '${channel.broadcaster}  ·  ${index + 1}/$count'
+                                : channel.broadcaster),
                         style: context.type.bodyS
                             .copyWith(color: error != null ? c.error : c.dim),
                         maxLines: 2,
@@ -344,10 +337,11 @@ class _FeedChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.c;
-    final sub = feedLabel(feed);
+    final tags = tagsLabel(feed);
     return Semantics(
       button: true,
       selected: selected,
+      label: [feed.broadcaster, if (tags != null) tags].join(', '),
       child: Material(
         color: (selected ? c.surfaceHi : c.surface).withValues(alpha: .85),
         shape: RoundedRectangleBorder(
@@ -361,18 +355,18 @@ class _FeedChip extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.fromLTRB(8, 8, 14, 6),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
-                ProviderAvatar(feed.provider, size: 32),
+                ProviderAvatar(feed.broadcaster, size: 32),
                 const SizedBox(width: 10),
                 Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(feed.provider,
-                          style: context.type.labelS.copyWith(color: c.text)),
-                      if (sub != null)
-                        Text(sub,
-                            style: context.type.caption
-                                .copyWith(color: c.dim, height: 1.2)),
+                      nameWithTags(
+                          Text(feed.broadcaster,
+                              style: context.type.labelS
+                                  .copyWith(color: c.text)),
+                          feed,
+                          size: 11),
                       const SizedBox(height: 3),
                       Container(
                           width: 24,

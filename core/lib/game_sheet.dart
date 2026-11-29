@@ -51,11 +51,11 @@ class PreviewText extends StatelessWidget {
 
 String broadcastCount(int n) => '$n ${n == 1 ? 'broadcast' : 'broadcasts'}';
 
-/// The line under a broadcast's name: Home feed / Away feed, or nothing.
-String? feedLabel(Channel c) => switch (feedRole(c)) {
-      Role.home => 'Home feed${teamName(c.home) == null ? '' : '  ·  ${teamName(c.home)} call'}',
-      Role.away => 'Away feed${teamName(c.away) == null ? '' : '  ·  ${teamName(c.away)} call'}',
-      Role.other => null,
+/// The line under a broadcast's name: whose call it is ("Canucks call"), or nothing. HOME / AWAY is a tag.
+String? feedLabel(Channel c) => switch (streamSide(c)) {
+      'home' => teamName(c.home) == null ? null : '${teamName(c.home)} call',
+      'away' => teamName(c.away) == null ? null : '${teamName(c.away)} call',
+      _ => null,
     };
 
 /// Game sheet (Figma `30:1304` phone, `33:2004` tablet): artwork, status, title, time and the broadcast list.
@@ -184,7 +184,8 @@ class BroadcastRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.c, t = context.type, sub = feedLabel(c);
-    final what = '${c.provider}${sub == null ? '' : ', ${sub.replaceAll('  ·  ', ', ')}'}';
+    final tags = tagsLabel(c);
+    final what = [c.broadcaster, if (tags != null) tags, if (sub != null) sub].join(', ');
     return Material(
       color: p.surface,
       shape: RoundedRectangleBorder(side: BorderSide(color: selected ? p.accent : p.stroke), borderRadius: BorderRadius.circular(12)),
@@ -204,11 +205,11 @@ class BroadcastRow extends StatelessWidget {
                 child: Padding(
                   padding: EdgeInsets.fromLTRB(16, 12, onCast == null ? 12 : 4, 12),
                   child: Row(children: [
-                    ProviderAvatar(c.provider, size: 40),
+                    ProviderAvatar(c.broadcaster, size: 40),
                     const SizedBox(width: 14),
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                        Text(c.provider, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.labelL.copyWith(color: p.text)),
+                        nameWithTags(Text(c.broadcaster, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.labelL.copyWith(color: p.text)), c, spread: true),
                         if (sub != null) Padding(padding: const EdgeInsets.only(top: 2), child: Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.bodyS.copyWith(color: p.dim))),
                       ]),
                     ),
@@ -224,7 +225,7 @@ class BroadcastRow extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(right: 4),
             child: IconButton(
-              tooltip: 'Watch ${c.provider} on a TV',
+              tooltip: 'Watch ${c.broadcaster} on a TV',
               onPressed: onCast,
               constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
               icon: Icon(Ph.cast, size: 24, color: p.dim),

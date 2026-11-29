@@ -163,7 +163,7 @@ class _HeroCard extends StatelessWidget {
   /// Phone: the info sits below the art, inset by these.
   static const phoneInset = 20.0;
   static const phoneInfoPad = EdgeInsets.fromLTRB(phoneInset, 16, phoneInset, 20);
-  static String broadcastsLine(Game g) => '${broadcastCount(g.feeds.length)}: ${g.feeds.map((f) => f.provider).join(', ')}';
+  static String broadcastsLine(Game g) => '${broadcastCount(g.feeds.length)}: ${g.feeds.map((f) => [f.broadcaster, ...f.tags].join(' ')).join(', ')}';
 
   @override
   Widget build(BuildContext context) {
