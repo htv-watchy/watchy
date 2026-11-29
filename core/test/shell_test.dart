@@ -9,10 +9,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:watchy_mac/api.dart';
 import 'package:watchy_mac/main.dart';
 import 'package:watchy_mac/models.dart';
+import 'package:watchy_mac/remote_control.dart';
 import 'package:watchy_mac/nav.dart';
+import 'package:watchy_mac/phone_pager.dart';
+import 'package:watchy_mac/home.dart';
+import 'package:watchy_mac/guide.dart';
+import 'package:watchy_mac/stats_view.dart';
 import 'package:watchy_mac/settings.dart';
 import 'package:watchy_mac/streams.dart';
 import 'package:watchy_mac/ui.dart';
+import 'package:watchy_mac/remote_ui.dart' show CastButton;
+import 'remote_ui_test.dart' show FakeRemote;
 
 void main() {
   test('form factor by width: phone < 600, tablet 600-1100, desktop above', () {
@@ -37,7 +44,7 @@ void main() {
     appearance.value = Appearance.system;
   });
 
-  Future<List<String?>> pumpShell(WidgetTester t, Size size) async {
+  Future<List<String?>> pumpShell(WidgetTester t, Size size, {RemoteControl? remote}) async {
     t.view.physicalSize = size;
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -52,7 +59,7 @@ void main() {
             WatchyColors.of(context)
           ]),
           child: child!),
-      home: Shell(api: api, onSignOut: signOuts.add),
+      home: Shell(api: api, onSignOut: signOuts.add, remote: remote),
     ));
     await t.pump(const Duration(seconds: 1));
     addTearDown(
@@ -60,8 +67,7 @@ void main() {
     return signOuts;
   }
 
-  testWidgets('phone: bottom nav switches to Settings, which signs out',
-      (t) async {
+  testWidgets('phone: the header gear opens Settings, which signs out', (t) async {
     final signOuts = await pumpShell(t, const Size(390, 844));
     expect(find.byType(BottomNav), findsOneWidget);
     // Floating pill: inset from the edges and above the bottom, content behind it.
@@ -71,17 +77,81 @@ void main() {
     expect(pill.bottom, lessThanOrEqualTo(844 - 12));
     expect(t.widget<Scaffold>(find.byType(Scaffold).first).extendBody, isTrue);
     expect(find.byTooltip('Sign out'), findsNothing); // no desktop header
-    await t.tap(find.bySemanticsLabel('Settings'));
-    await t.pump();
+    // The gear is the header's last button, on the right.
+    final gear = t.getRect(find.byTooltip('Settings'));
+    expect(gear.right, greaterThan(390 - 60));
+    await t.tap(find.byTooltip('Settings'));
+    await t.pumpAndSettle(); // the Settings screen slides in
     expect(find.byType(SettingsView), findsOneWidget);
-    expect(find.text('marcus'), findsOneWidget);
-    expect(find.byType(Wordmark),
-        findsNothing); // phone Settings has its own title
-    await t.scrollUntilVisible(find.text('Sign out'), 200,
-        scrollable: find.byType(Scrollable).last);
+    expect(find.byType(BottomNav), findsNothing);
+    expect(find.byType(Wordmark), findsNothing); // phone Settings has its own title
+    await t.scrollUntilVisible(find.text('Sign out'), 200, scrollable: find.byType(Scrollable).last);
     await t.pump();
+    expect(find.text('marcus'), findsOneWidget);
     await t.tap(find.text('Sign out'));
+    await t.pumpAndSettle();
     expect(signOuts, [null]);
+    expect(find.byType(SettingsView), findsNothing); // the Settings screen closed
+  });
+
+  testWidgets('phone: Cast sits just left of the Settings gear', (t) async {
+    await pumpShell(t, const Size(390, 844), remote: FakeRemote());
+    final cast = t.getRect(find.byType(CastButton)), gear = t.getRect(find.byTooltip('Settings'));
+    expect(cast.right, lessThanOrEqualTo(gear.left + 1));
+    expect(gear.left - cast.right, lessThan(16));
+    expect(cast.center.dy, closeTo(gear.center.dy, 1));
+  });
+
+  testWidgets('phone: Back closes Settings', (t) async {
+    await pumpShell(t, const Size(390, 844));
+    await t.tap(find.byTooltip('Settings'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Back'));
+    await t.pumpAndSettle();
+    expect(find.byType(SettingsView), findsNothing);
+    expect(find.byType(BottomNav), findsOneWidget);
+  });
+
+  int selectedTab(WidgetTester t) => t.widget<BottomNav>(find.byType(BottomNav)).selected;
+
+  testWidgets('phone: the nav is Guide, Home, Stats, starting on Home', (t) async {
+    await pumpShell(t, const Size(390, 844));
+    expect(t.widget<BottomNav>(find.byType(BottomNav)).tabs.map((e) => e.$1), ['Guide', 'Home', 'Stats']);
+    expect(find.descendant(of: find.byType(BottomNav), matching: find.bySemanticsLabel('Settings')), findsNothing);
+    final guide = t.getRect(find.bySemanticsLabel('Guide')), home = t.getRect(find.bySemanticsLabel('Home')), stats = t.getRect(find.bySemanticsLabel('Stats'));
+    expect(guide.left < home.left && home.left < stats.left, isTrue);
+    expect(selectedTab(t), homeTab);
+    expect(find.byType(HomeView), findsOneWidget);
+  });
+
+  testWidgets('phone: nav taps slide to Stats and Guide', (t) async {
+    await pumpShell(t, const Size(390, 844));
+    await t.tap(find.bySemanticsLabel('Stats'));
+    await t.pumpAndSettle();
+    expect(selectedTab(t), statsTab);
+    expect(find.byType(StatsView), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('Guide'));
+    await t.pump();
+    expect(selectedTab(t), guideTab); // straight to Guide, not through Home
+    await t.pump(const Duration(milliseconds: 150));
+    expect(selectedTab(t), guideTab);
+    await t.pumpAndSettle();
+    expect(find.byType(GuideView), findsOneWidget);
+    expect(t.widget<PageView>(find.byType(PageView).first).controller!.page, 0);
+  });
+
+  testWidgets('phone: swiping moves between pages and the nav follows', (t) async {
+    await pumpShell(t, const Size(390, 844));
+    final pager = find.byType(PhonePager);
+    await t.flingFrom(t.getCenter(pager), const Offset(-300, 0), 1500);
+    await t.pumpAndSettle();
+    expect(selectedTab(t), statsTab);
+    await t.flingFrom(t.getCenter(pager), const Offset(300, 0), 1500);
+    await t.pumpAndSettle();
+    expect(selectedTab(t), homeTab);
+    await t.flingFrom(t.getCenter(pager), const Offset(300, 0), 1500);
+    await t.pumpAndSettle();
+    expect(selectedTab(t), guideTab);
   });
 
   testWidgets('tablet keeps the wordmark header on Settings', (t) async {
@@ -106,8 +176,8 @@ void main() {
 
   testWidgets('Settings segments save Appearance and Stream format', (t) async {
     await pumpShell(t, const Size(390, 844));
-    await t.tap(find.bySemanticsLabel('Settings'));
-    await t.pump();
+    await t.tap(find.byTooltip('Settings'));
+    await t.pumpAndSettle(); // the Settings screen slides in
     await t.tap(find.bySemanticsLabel('Light'));
     await t.pumpAndSettle();
     expect(AppearanceSetting.read(prefs), Appearance.light);
@@ -122,8 +192,8 @@ void main() {
 
   testWidgets('Favourite team picker saves the team and None clears it', (t) async {
     await pumpShell(t, const Size(390, 844));
-    await t.tap(find.bySemanticsLabel('Settings'));
-    await t.pump();
+    await t.tap(find.byTooltip('Settings'));
+    await t.pumpAndSettle(); // the Settings screen slides in
     final field = find.bySemanticsLabel('Favourite team, none');
     await t.ensureVisible(field);
     await t.pump();

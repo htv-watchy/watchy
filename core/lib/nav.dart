@@ -21,10 +21,14 @@ enum FormFactor {
 /// The Shell's tab ids: Home 0, Guide 1, Settings 2 (a dialog on desktop), Stats 3.
 const homeTab = 0, guideTab = 1, settingsTab = 2, statsTab = 3;
 
-/// The phone and tablet destinations, in bottom nav order: (label, icon, Shell tab id).
+/// The tablet destinations, in bottom nav order: (label, icon, Shell tab id).
 const navTabs = [('Home', Ph.home, homeTab), ('Guide', Ph.guide, guideTab), ('Stats', Ph.stats, statsTab), ('Settings', Ph.settings, settingsTab)];
 
-/// Phone and tablet bottom nav: a floating rounded pill, inset 16 from the sides and above the
+/// The phone destinations, in bottom nav and swipe order. Home is in the middle; Settings is the
+/// gear in the phone header instead.
+const phoneNavTabs = [('Guide', Ph.guide, guideTab), ('Home', Ph.home, homeTab), ('Stats', Ph.stats, statsTab)];
+
+/// Phone and tablet bottom nav ([phoneNavTabs] or [navTabs]): a floating rounded pill, inset 16 from the sides and above the
 /// bottom safe area, at most 420 wide. The Shell's Scaffold uses `extendBody`, so content scrolls
 /// behind it; scroll views add `MediaQuery.paddingOf(context).bottom` so their last row clears it.
 /// Selected: text icon and label with a 4×24 accent bar; rest: dim.
@@ -32,7 +36,9 @@ class BottomNav extends StatelessWidget {
   /// The selected Shell tab id ([homeTab], [guideTab], [statsTab], [settingsTab]).
   final int selected;
   final ValueChanged<int> onSelect;
-  const BottomNav({super.key, required this.selected, required this.onSelect});
+  /// The destinations, in order: [navTabs] (tablet) or [phoneNavTabs].
+  final List<(String, IconData, int)> tabs;
+  const BottomNav({super.key, required this.selected, required this.onSelect, this.tabs = navTabs});
 
   /// Gap under the pill: the safe area (home indicator) plus 4, or 12 without one.
   static double bottomGap(BuildContext context) {
@@ -59,7 +65,7 @@ class BottomNav extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
               child: Row(children: [
-                for (final (label, icon, id) in navTabs) Expanded(child: _NavItem(label: label, icon: icon, selected: id == selected, onTap: () => onSelect(id))),
+                for (final (label, icon, id) in tabs) Expanded(child: _NavItem(label: label, icon: icon, selected: id == selected, onTap: () => onSelect(id))),
               ]),
             ),
           ),

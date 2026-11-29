@@ -16,6 +16,7 @@ import 'guide.dart';
 import 'home.dart';
 import 'models.dart';
 import 'nav.dart';
+import 'phone_pager.dart';
 import 'player.dart';
 import 'player_controls.dart' show touchPlatform;
 import 'remote_control.dart';
@@ -172,6 +173,10 @@ class _ShellState extends State<Shell> {
   late final StatsClient _stats = StatsClient(client: widget.api.auth.client, token: () => widget.api.token);
   final _statsReload = ValueNotifier(0);
   bool _statsTable = false;
+  /// Phone: the Guide / Home / Stats pages, and whether a nav tap is animating them (its
+  /// in-between page changes are ignored so the nav doesn't flicker through Home).
+  PageController? _pages;
+  bool _paging = false;
 
   @override
   void initState() {
@@ -216,6 +221,7 @@ class _ShellState extends State<Shell> {
     _updates?.cancel();
     _life?.dispose();
     _statsReload.dispose();
+    _pages?.dispose();
     if (widget.remote == null) _remote?.dispose();
     super.dispose();
   }
@@ -298,7 +304,8 @@ class _ShellState extends State<Shell> {
     // with Settings as its tab.
     if (form.touch) {
       final shell = _touchShell(form, live);
-      return updaterSupported() ? DesktopShortcuts(actions: _desktopActions.copyWith(settings: () => setState(() => _tab = 2)), child: shell) : shell;
+      final settings = form == FormFactor.phone ? _phoneSettings : () => setState(() => _tab = settingsTab);
+      return updaterSupported() ? DesktopShortcuts(actions: _desktopActions.copyWith(settings: settings), child: shell) : shell;
     }
     final stats = _tab == statsTab;
     final home = _tab != 1 && !stats; // Settings (2) is a dialog on desktop: show Home
@@ -371,9 +378,10 @@ class _ShellState extends State<Shell> {
         update: _update == null ? null : () => _install(_update!),
       );
 
-  /// Phone and tablet: wordmark header, Home / Guide / Settings in the bottom nav, pull to refresh.
-  /// The phone Settings tab has its own title instead of the header (Figma `20:466`).
+  /// Phone and tablet: wordmark header, bottom nav, pull to refresh. Phones get [_phoneShell].
+  /// Tablet: Home / Guide / Stats / Settings tabs.
   Widget _touchShell(FormFactor form, List<Game>? live) {
+    if (form == FormFactor.phone) return _phoneShell(live);
     final c = context.c;
     final settings = _tab == 2;
     final stats = _tab == statsTab;
@@ -431,6 +439,127 @@ class _ShellState extends State<Shell> {
       // Floating pill: content scrolls behind it (scroll views pad by MediaQuery's bottom padding).
       extendBody: true,
       bottomNavigationBar: BottomNav(selected: _tab, onSelect: (i) => setState(() { _tab = i; _statsTable = false; })),
+    );
+  }
+
+  /// Page index of a phone tab: Guide 0, Home 1, Stats 2 (Settings, a tablet tab, counts as Home).
+  static int _pageOf(int tab) => switch (tab) { guideTab => 0, statsTab => 2, _ => 1 };
+
+  /// Phone nav tap: select now, then slide the pages there.
+  Future<void> _goToTab(int tab) async {
+    setState(() { _tab = tab; _statsTable = false; });
+    final pages = _pages;
+    if (pages == null || !pages.hasClients) return;
+    _paging = true;
+    await pages.animateToPage(_pageOf(tab), duration: const Duration(milliseconds: 300), curve: Curves.easeOutCubic);
+    _paging = false;
+  }
+
+  /// Phone Settings: a full screen opened from the header gear, with a Back button.
+  /// Home re-reads the favourite team when it closes.
+  Future<void> _phoneSettings() async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (route) {
+      final c = route.c;
+      return Scaffold(
+        body: SafeArea(
+          bottom: false,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+              child: Row(children: [IconButton(tooltip: 'Back', onPressed: () => Navigator.of(route).pop(), icon: Icon(Ph.back, color: c.text, size: 24))]),
+            ),
+            Expanded(
+              child: SettingsView(prefs: widget.api.prefs, username: widget.api.username, account: widget.api.account, onSignOut: () {
+                Navigator.of(route).pop();
+                widget.onSignOut(null);
+              }),
+            ),
+          ]),
+        ),
+      );
+    }));
+    if (mounted) setState(() {});
+  }
+
+  /// Phone: wordmark header with Cast and the Settings gear on the right, then Guide / Home / Stats
+  /// as pages you swipe between, in step with the bottom nav. Home is the middle page.
+  Widget _phoneShell(List<Game>? live) {
+    final c = context.c;
+    if (_tab == settingsTab) _tab = homeTab; // a tablet tab: the window shrank to phone width
+    final stats = _tab == statsTab;
+    final page = _pageOf(_tab);
+    final pages = _pages ??= PageController(initialPage: page);
+    // Back from a tablet-width layout (or any other drift): put the pages on the selected tab.
+    if (pages.hasClients && !_paging && pages.page?.round() != page && !pages.position.isScrollingNotifier.value) {
+      WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted && pages.hasClients && !_paging) pages.jumpToPage(_pageOf(_tab)); });
+    }
+    Widget refreshable(Widget child) => live == null
+        ? Center(child: CircularProgressIndicator(color: c.accent))
+        : RefreshIndicator(
+            onRefresh: _load,
+            color: c.accent,
+            backgroundColor: c.surface,
+            notificationPredicate: (n) => n.metrics.axis == Axis.vertical,
+            child: child,
+          );
+    final home = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      // A Watchy TV on this Wi-Fi: a dismissible chip on Home.
+      if (_remote != null && !_tvChipHidden) TvAvailableChip(remote: _remote!, onOpen: _pickTv, onDismiss: () => setState(() => _tvChipHidden = true)),
+      Expanded(child: refreshable(live == null ? const SizedBox() : HomeView(games: live, error: _error, onPlay: _play, prefs: widget.api.prefs, onCast: _remote == null ? null : _watchOn))),
+    ]);
+    return Scaffold(
+      body: SafeArea(
+        bottom: false,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          // The phone stats table has its own title bar.
+          if (!(stats && _statsTable))
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 8, 6),
+              child: Row(children: [
+                const Wordmark(size: 26),
+                const Spacer(),
+                if (_error != null && !stats) Flexible(child: Text(_error!, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.type.bodyS.copyWith(color: c.error))),
+                // Desktop windows at phone width can't pull to refresh, so they keep the Refresh button.
+                if (updaterSupported()) IconButton(tooltip: 'Refresh', onPressed: _load, icon: Icon(Ph.retry, color: c.dim, size: 24)),
+                if (_update != null)
+                  IconButton(tooltip: 'Update to ${_update!.version}', onPressed: () => _install(_update!), icon: Icon(Ph.update, color: c.accent, size: 24)),
+                if (_remote != null) CastButton(remote: _remote!, onPressed: _pickTv),
+                IconButton(key: const ValueKey('settings-gear'), tooltip: 'Settings', onPressed: _phoneSettings, icon: Icon(Ph.settings, color: c.dim, size: 24)),
+              ]),
+            ),
+          Expanded(
+            // Builder: the Scaffold's MediaQuery (bottom padding = the floating nav).
+            child: Builder(builder: (context) => Stack(children: [
+              Positioned.fill(
+                child: PhonePager(
+                  controller: pages,
+                  enabled: !(stats && _statsTable),
+                  onPageChanged: (i) {
+                    if (_paging) return;
+                    setState(() { _tab = phoneNavTabs[i].$3; _statsTable = false; });
+                  },
+                  pages: [
+                    refreshable(live == null ? const SizedBox() : GuideView(channels: _channels!, programmes: _guide, onPlay: _play)),
+                    home,
+                    _statsView(),
+                  ],
+                ),
+              ),
+              // While a TV is playing: what it shows, on Home, floating above the nav.
+              if (_remote != null && _tab == homeTab)
+                Positioned(
+                  left: 16,
+                  right: 16,
+                  bottom: MediaQuery.paddingOf(context).bottom + 8,
+                  child: ClipRRect(borderRadius: BorderRadius.circular(16), child: RemoteMiniBar(remote: _remote!, onOpen: _openRemote)),
+                ),
+            ])),
+          ),
+        ]),
+      ),
+      // Floating pill: content scrolls behind it (scroll views pad by MediaQuery's bottom padding).
+      extendBody: true,
+      bottomNavigationBar: BottomNav(tabs: phoneNavTabs, selected: _tab, onSelect: _goToTab),
     );
   }
 }

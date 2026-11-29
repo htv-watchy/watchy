@@ -51,10 +51,10 @@ void main() {
 
   testWidgets('phone: Settings shows the profile and Edit profile saves a new name', (t) async {
     await pumpShell(t, const Size(390, 844));
-    await t.tap(find.bySemanticsLabel('Settings'));
-    await t.pump();
+    await t.tap(find.byTooltip('Settings'));
+    await t.pumpAndSettle(); // the Settings screen slides in
     final edit = find.text('Edit profile');
-    await t.ensureVisible(edit);
+    await t.scrollUntilVisible(edit, 200, scrollable: find.byType(Scrollable).last);
     await t.pumpAndSettle();
     expect(find.text('Marcus F'), findsOneWidget);
     await t.tap(edit);
@@ -71,8 +71,8 @@ void main() {
 
   testWidgets('phone: the account’s time format is a Settings choice', (t) async {
     await pumpShell(t, const Size(390, 844));
-    await t.tap(find.bySemanticsLabel('Settings'));
-    await t.pump();
+    await t.tap(find.byTooltip('Settings'));
+    await t.pumpAndSettle(); // the Settings screen slides in
     final h24 = find.bySemanticsLabel('24-hour');
     await t.ensureVisible(h24);
     await t.pumpAndSettle();
