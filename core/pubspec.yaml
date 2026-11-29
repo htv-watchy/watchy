@@ -22,6 +22,7 @@ dependencies:
   url_launcher: ^6.3.3
   app_links: ^7.2.2
   bonsoir: ^7.1.6
+  shorebird_code_push: ^2.0.7
 
 dev_dependencies:
   flutter_test:
